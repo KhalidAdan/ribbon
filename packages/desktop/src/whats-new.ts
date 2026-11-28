@@ -9,6 +9,10 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.54.1",
+    points: ["Reading a comic by its panels, the page no longer flashes when it changes: the page you're on stays until the next is ready."],
+  },
+  {
     version: "0.54.0",
     points: [
       "Press ? for every key Ribbon answers to.",
@@ -23,14 +27,6 @@ export const RELEASES: readonly ReleaseNotes[] = [
     points: [
       "The bookcase opens without loading your covers: only the cover of the book in hand is fetched, and it comes into focus as it arrives.",
       "On the bookcase the arrow keys go from book to book, and carry on from a shelf's end to the next shelf.",
-    ],
-  },
-  {
-    version: "0.52.0",
-    points: [
-      "A comic keeps details of its own: its issue or volume, who wrote, drew, inked, coloured and lettered it, its cover date and its story arcs.",
-      "ComicVine can fill a comic's details in, when you turn it on in Settings.",
-      "The form for editing a book asks only what its kind of book has.",
     ],
   },
 ];
