@@ -25,6 +25,8 @@ export function PanelReader({ comic, panels, rightToLeft, c, ground }: { comic: 
   const [at, setAt] = useState(0);
   /** A page come back to from the one after it comes in at its last panel, since that is where the reader left off. */
   const arrivesAtEnd = useRef(false);
+  /** Whether the last page turned to was the one before: then the page decoded ahead is the one before that. */
+  const wentBack = useRef(false);
   // Another page: from its first panel, or its last. Before the frame that shows it, so no other panel flashes by.
   const shownPage = useRef(comic.page);
   if (shownPage.current !== comic.page) {
@@ -41,6 +43,7 @@ export function PanelReader({ comic, panels, rightToLeft, c, ground }: { comic: 
     const page = comic.page + by;
     if (page < 0 || page >= count) return;
     arrivesAtEnd.current = by === -1;
+    wentBack.current = by === -1;
     c.turnComic(page);
   };
 
@@ -67,7 +70,16 @@ export function PanelReader({ comic, panels, rightToLeft, c, ground }: { comic: 
     return () => window.removeEventListener("keydown", onKey);
   }, [c]);
 
-  const picture = usePagePicture(c, comic.page);
+  // The page that comes next the way the reader is going, decoded ahead so turning to it finds it ready.
+  const next = comic.page + (wentBack.current ? -1 : 1);
+  const picture = usePagePicture(c, comic.page, next >= 0 && next < count ? next : null);
+  // What is on screen. A page turned to takes a moment to be fetched and decoded; until its picture is here the
+  // page before stays up, at the panel it was on, and then the new page takes its place in one frame. Showing the
+  // new page's panel before its picture would crop the old page by the new page's panels, and showing nothing
+  // would flash the ground between every two pages.
+  const onScreen = useRef<{ page: number; at: number; panels: Panel[] } | null>(null);
+  if (picture?.page === comic.page) onScreen.current = { page: comic.page, at, panels: here };
+  const view = picture && onScreen.current?.page === picture.page ? onScreen.current : null;
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<PixelSize>({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -90,25 +102,26 @@ export function PanelReader({ comic, panels, rightToLeft, c, ground }: { comic: 
     el.getContext("2d")?.drawImage(picture.bitmap, 0, 0);
   }, [picture]);
 
-  const panel = here[at];
-  const placed = picture && room.width > 0 ? (panel ? closeOn(panel, picture, room) : wholeOn(picture, room)) : null;
+  const panel = view?.panels[view.at];
+  const placed = view && picture && room.width > 0 ? (panel ? closeOn(panel, picture, room) : wholeOn(picture, room)) : null;
   // A page just arrived is simply there; from panel to panel of one page, it glides.
   const glides = useRef<number | null>(null);
-  const glide = glides.current === comic.page;
+  const glide = view !== null && glides.current === view.page;
   useEffect(() => {
-    if (placed) glides.current = comic.page;
+    if (placed && view) glides.current = view.page;
   });
   const moving = glide ? "transition-[width,height,transform] duration-300 ease-in-out motion-reduce:transition-none" : "";
   const [onLeft, onRight] = rightToLeft ? ([1, -1] as const) : ([-1, 1] as const);
 
   return (
-    <div ref={stage} data-panel-reader data-panel={panel ? at + 1 : 0} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ backgroundColor: ground }}>
+    <div ref={stage} data-panel-reader data-panel={panel && view ? view.at + 1 : 0} className="relative min-h-0 flex-1 overflow-hidden select-none" style={{ backgroundColor: ground }}>
       {placed && picture && (
         <div className={`absolute top-1/2 left-1/2 -translate-1/2 overflow-hidden ${moving}`} style={{ width: placed.width, height: placed.height }}>
           <canvas
             ref={canvas}
             role="img"
-            aria-label={panel ? `Page ${comic.page + 1}, panel ${at + 1} of ${here.length}` : `Page ${comic.page + 1}`}
+            data-page={view?.page}
+            aria-label={panel && view ? `Page ${view.page + 1}, panel ${view.at + 1} of ${view.panels.length}` : `Page ${(view?.page ?? comic.page) + 1}`}
             className={`absolute top-1/2 left-1/2 max-w-none ${moving}`}
             style={{ width: picture.width * placed.scale, height: picture.height * placed.scale, transform: `translate(-50%, -50%) translate(${placed.x}px, ${placed.y}px)` }}
           />
