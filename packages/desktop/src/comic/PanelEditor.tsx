@@ -80,8 +80,10 @@ export function PanelEditor({ comic, title, c, onDone }: { comic: ReadyComic; ti
     setPull(null);
   };
 
-  // The page's picture, one at a time: fetched, decoded, drawn, and let go when another page is asked for.
-  const picture = usePagePicture(c, at);
+  // The page's picture: fetched, decoded, drawn, and let go when another page has taken its place.
+  const loaded = usePagePicture(c, at);
+  // Nothing of another page under this page's panels: the editor waits for its own.
+  const picture = loaded?.page === at ? loaded : null;
 
   // The room the page has, and its size in it.
   const stage = useRef<HTMLDivElement>(null);
@@ -325,30 +327,44 @@ const HANDLES: [number, number][] = [
   [1, 1],
 ];
 
+/** A page's picture, decoded, and which page it is of, counted from 0. */
+export interface PagePicture extends PixelSize {
+  bitmap: ImageBitmap;
+  page: number;
+}
+
 /**
- * One page's picture, decoded: a comic's from its file, a PDF's drawn out
- * of it. Held one at a time and let go when another page is asked for, as
- * the reader lets go of its pages (ComicView.tsx): left to the web view
- * as image elements, decoded pages pile up in its cache.
+ * The picture of page `at`, decoded: a comic's from its file, a PDF's drawn out of it.
+ *
+ * Asked for another page, it goes on giving the picture it had until the new one is ready, and `page` says which
+ * page that is: whoever draws it can leave the last page up meanwhile, and nothing is ever drawn of a page that
+ * isn't there yet. (The panel reader does; the editor shows nothing until the page is its own.)
+ *
+ * One more page is held decoded when `ahead` names it, the page the reader will turn to next, so turning finds it
+ * ready. Every other page is let go, as the reader lets go of its pages (ComicView.tsx): left to the web view as
+ * image elements, decoded pages pile up in its cache.
  */
-export function usePagePicture(c: AppController, at: number): (PixelSize & { bitmap: ImageBitmap }) | null {
-  const [picture, setPicture] = useState<(PixelSize & { bitmap: ImageBitmap }) | null>(null);
-  // A PDF is opened once, when the editor opens, and its pages are drawn out of it.
+export function usePagePicture(c: AppController, at: number, ahead: number | null = null): PagePicture | null {
+  const [picture, setPicture] = useState<PagePicture | null>(null);
+  // A PDF is opened once, when the first page is asked for, and its pages are drawn out of it.
   const pdf = useRef<Promise<import("./pdf").WebPdf> | null | undefined>(undefined);
-  useEffect(
-    () => () => {
+  // The pages decoded or being decoded: the one on screen, the one asked for, and the one ahead.
+  const held = useRef(new Map<number, Promise<PagePicture | null>>());
+  useEffect(() => {
+    const pages = held.current;
+    return () => {
+      for (const decoding of pages.values()) void decoding.then((got) => got?.bitmap.close());
+      pages.clear();
       void pdf.current?.then(
         (open) => open.close(),
         () => undefined,
       );
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     let gone = false;
-    let made: ImageBitmap | null = null;
-    setPicture(null);
-    (async () => {
+    const pages = held.current;
+    const decode = async (page: number): Promise<PagePicture | null> => {
       if (pdf.current === undefined) {
         const document = c.comicDocument();
         pdf.current = document ? import("./pdf").then((m) => m.openWebPdf(document.url, document.bytes)) : null;
@@ -356,22 +372,42 @@ export function usePagePicture(c: AppController, at: number): (PixelSize & { bit
       const longest = Math.min(4096, Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1) * 1.6);
       let bitmap: ImageBitmap;
       if (pdf.current) {
-        bitmap = await (await pdf.current).picture(at, longest);
+        bitmap = await (await pdf.current).picture(page, longest);
       } else {
-        const address = c.comicPageUrl(at);
-        if (!address) return;
+        const address = c.comicPageUrl(page);
+        if (!address) return null;
         const answer = await fetch(address);
-        if (!answer.ok) return;
+        if (!answer.ok) return null;
         bitmap = await createImageBitmap(await answer.blob());
       }
-      if (gone) return bitmap.close();
-      made = bitmap;
-      setPicture({ bitmap, width: bitmap.width, height: bitmap.height });
-    })().catch(() => undefined);
+      return { bitmap, width: bitmap.width, height: bitmap.height, page };
+    };
+    /** A page's picture, decoded once however often it is asked for; a page that couldn't be read is asked for again next time. */
+    const want = (page: number): Promise<PagePicture | null> => {
+      let decoding = pages.get(page);
+      if (!decoding) {
+        decoding = decode(page).catch(() => null);
+        pages.set(page, decoding);
+        void decoding.then((got) => {
+          if (!got && pages.get(page) === decoding) pages.delete(page);
+        });
+      }
+      return decoding;
+    };
+    void want(at).then((got) => {
+      if (gone || !got) return;
+      setPicture(got);
+      // The page before it is off the screen as this one goes on: every page but this one and the next is let go.
+      for (const [page, decoding] of pages) {
+        if (page === at || page === ahead) continue;
+        pages.delete(page);
+        void decoding.then((old) => old?.bitmap.close());
+      }
+      if (ahead !== null) void want(ahead);
+    });
     return () => {
       gone = true;
-      made?.close();
     };
-  }, [c, at]);
+  }, [c, at, ahead]);
   return picture;
 }
