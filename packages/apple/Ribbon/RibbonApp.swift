@@ -1,3 +1,4 @@
+import Lamplit
 import Observation
 import OSLog
 import SwiftUI
@@ -14,6 +15,17 @@ struct RibbonApp: App {
     #if os(iOS)
     @UIApplicationDelegateAdaptor(Turning.self) private var turning
     #endif
+
+    init() {
+        // Lamplit's shelves in Ribbon's colours and faces, before any is drawn: the library's invitation draws spines
+        // before the bookcase is ever opened.
+        LamplitStyle.current = LamplitStyle(
+            canvas: Look.canvas,
+            place: Look.place,
+            text: { size, weight in Faces.text(size: size, weight: weight) },
+            ui: { size, weight in Faces.ui(size: size, weight: weight) }
+        )
+    }
 
     var body: some Scene {
         WindowGroup {

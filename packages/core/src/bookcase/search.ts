@@ -1,6 +1,6 @@
 // Finding a book on the lamp-lit bookcase by what you remember of it: a few letters of the title or the author, in
 // any order, forgiving a slip of the finger. Every word typed must match something; the closer the matches, the
-// higher the book. The Apple app's copy is packages/apple/Ribbon/Bookcase/ShelfSearch.swift.
+// higher the book. The Apple app's copy is Lamplit's Sources/Lamplit/ShelfSearch.swift (github.com/KhalidAdan/lamplit).
 
 /** Lower case, accents folded, punctuation to spaces: "The High Kâhl's Oath" becomes "the high kahl s oath". */
 export function foldForSearch(s: string): string {
