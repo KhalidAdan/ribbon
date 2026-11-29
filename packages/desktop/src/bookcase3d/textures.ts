@@ -15,11 +15,11 @@ import {
 } from "three";
 import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 import { hexOf, rgb, type RGB } from "@ribbon/core/bookcase/cloth";
-// The scanned cloth and the studio are the Apple app's own files, kept once in the repository.
-import clothNormalUrl from "../../../apple/Ribbon/Bookcase/Textures/cloth-normal.jpg?url";
-import clothRoughUrl from "../../../apple/Ribbon/Bookcase/Textures/cloth-rough.jpg?url";
-import clothColourUrl from "../../../apple/Ribbon/Bookcase/Textures/cloth-colour.jpg?url";
-import studioUrl from "../../../apple/Ribbon/Bookcase/Textures/studio.exr?url";
+// The scanned cloth and the studio: the same files the Apple app's shelves carry in Lamplit (github.com/KhalidAdan/lamplit).
+import clothNormalUrl from "./textures/cloth-normal.jpg?url";
+import clothRoughUrl from "./textures/cloth-rough.jpg?url";
+import clothColourUrl from "./textures/cloth-colour.jpg?url";
+import studioUrl from "./textures/studio.exr?url";
 
 /**
  * Textures made once and shared by every book: the cloth's weave, paper edges, a headband's stripes, wood's grain,
