@@ -130,6 +130,10 @@ for listening without a network.
   comic's page there, and the TV, which can't open a page, names the site.
 - **The player**: the chapter and how far into it, the transport (chapters,
   thirty seconds back and on), speed, the sleep timer, and the chapter list.
+  On the iPhone the book has the first screenful, centred: the cover as
+  large as the screen leaves room for, then the title, the chapter, the
+  transport and where you are in the book; the settings are a scroll away,
+  their label showing at the foot.
   The player and the reader share one narration: leaving either leaves the
   book playing. Every book plays at the same loudness, as on the desktop:
   the server measures each once, and the app brings it to −18 LUFS without
