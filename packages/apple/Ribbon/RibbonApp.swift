@@ -46,85 +46,6 @@ struct RibbonApp: App {
     }
 }
 
-/// The library, and the screens it leads to, one over the other: Menu goes
-/// back a screen, and the focus comes back to what opened it. Over them
-/// all, what the narration brings up on its own: a chapter's card, Still
-/// listening?, the end of the book, and the passages while it's paused.
-private struct Screens: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        @Bindable var model = model
-        let listening = model.listening
-        NavigationStack(path: $model.path) {
-            LibraryView()
-                .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: AppModel.Screen.self) { screen in
-                    Group {
-                        switch screen {
-                        case .book(let book, let series): BookView(book: book, openedFrom: series, kept: model.library?.details[book.id]).wayBack()
-                        case .player: PlayerView().wayBack()
-                        case .search: SearchView().wayBack()
-                        case .settings: SettingsView().wayBack()
-                        case .stats: StatsView().wayBack()
-                        case .books(let by): BooksView(by: by).wayBack()
-                        // The bookcase puts its own way back where it wants it: on an iPhone on its side, beside the shelf.
-                        case .bookcase: BookcaseView()
-                        case .reader:
-                            if let reading = model.reading {
-                                ReaderView(session: reading.session, layout: reading.layout) { model.closeReader() }
-                            }
-                        case .comic:
-                            // By touch on the iPad and the iPhone (ComicView.swift), by the remote on the TV (ComicViewTV.swift).
-                            if let comic = model.comic {
-                                ComicView(session: comic) { model.closeComic() }
-                            }
-                        }
-                    }
-                    .toolbar(.hidden, for: .navigationBar)
-                }
-        }
-        #if MEASURE
-        .task { await SpeedPass.shared.run(model) }
-        #endif
-        #if os(iOS)
-        // The iPhone may lie on its side on the bookcase's page and in a comic, and nowhere else (Turning.swift).
-        .onChange(of: model.path.last == .bookcase || model.path.last == .comic, initial: true) { _, mayTurn in Turning.allowSideways(mayTurn) }
-        .onDisappear { Turning.allowSideways(false) }
-        #endif
-        .overlay(alignment: .bottom) {
-            if let listening, listening.dozing.asked != nil {
-                StillListening().padding(.bottom, 72.scaled).transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
-        .overlay {
-            if let listening, let index = listening.card {
-                ChapterCard(listening: listening, index: index).transition(.wipe)
-            }
-        }
-        .overlay {
-            if let passages = model.passages {
-                PassagesView(passages: passages).transition(.opacity)
-            }
-        }
-        .overlay(alignment: .top) {
-            if let met = model.goal?.met {
-                GoalNote(met: met)
-                    .padding(.top, 24.scaled)
-                    .onTapGesture { model.goal?.dismiss() }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.3), value: model.goal?.met)
-        .animation(.easeInOut(duration: 0.5), value: listening?.card)
-        .animation(.easeOut(duration: 0.4), value: listening?.dozing.asked)
-        .animation(.easeInOut(duration: 1.2), value: model.passages == nil)
-        .fullScreenCover(isPresented: Binding(get: { model.finished != nil }, set: { if !$0 { model.closeFinished() } })) {
-            if let finished = model.finished { FinishedView(listening: finished) }
-        }
-    }
-}
-
 #if os(iOS)
 /// Tells every screen whether it's held upright (`upright`) and whether it's as narrow as a phone (`narrow`), and
 /// again as it turns or its window changes.
@@ -196,8 +117,16 @@ final class AppModel {
     /// Signing someone else in, from Who's reading.
     private(set) var adding = false
     private(set) var signInHint = SignInHint()
-    /// The screens open over the library, the top one last.
-    var path: [Screen] = []
+    /// The place on screen: the tab chosen (docs/NAVIGATION.md).
+    var place: Place = .home
+    /// Each place's screens open over it, the top one last. Each tab keeps its own, so coming back to one finds it
+    /// as it was left.
+    var paths: [Place: [Screen]] = [:]
+    /// The screens open over the place on screen, the top one last.
+    var path: [Screen] {
+        get { paths[place] ?? [] }
+        set { paths[place] = newValue }
+    }
     /// The book being listened to: one at a time, which the player and the reader share.
     private(set) var listening: Listening?
     private(set) var reading: Reading?
@@ -243,9 +172,9 @@ final class AppModel {
     /// The server's name, as people know it.
     var host: String { server?.account.url.host() ?? "the server" }
 
-    /// The screen under the one in front, which the iPad's way back names.
+    /// The screen under the one in front, which the iPad's way back names: the place, under the first screen over it.
     var beneath: String {
-        guard path.count > 1 else { return "Library" }
+        guard path.count > 1 else { return place.name }
         switch path[path.count - 2] {
         case .book(let book, _): return book.title
         case .player: return "Player"
@@ -277,7 +206,8 @@ final class AppModel {
         let server = RibbonServer(account: account)
         self.server = server
         library = Library(server: server)
-        path = []
+        paths = [:]
+        place = .home
         problem = nil
         lastPerson = account.id
         UserDefaults.standard.set(account.id, forKey: "ribbon.lastPerson")
@@ -312,7 +242,8 @@ final class AppModel {
         listening = nil
         finished = nil
         passagesKnown = nil
-        path = []
+        paths = [:]
+        place = .home
         server = nil
         library = nil
         goal = nil
@@ -481,24 +412,38 @@ final class AppModel {
 
     // Reading along ----------------------------------------------------------
 
-    /// The TV's settings: listening sessions, and who's reading.
+    /// The settings: listening sessions, and who's reading. A place of their own, always the last tab.
     func showSettings() {
-        if path.last != .settings { path.append(.settings) }
+        place = .settings
     }
 
-    /// What you've been listening to.
+    /// What you've been listening to: a place of its own, but on an iPhone, where the tab bar has room for five,
+    /// a screen over Home, from the foot of Home.
     func showStats() {
-        if path.last != .stats { path.append(.stats) }
+        if Place.shown.contains(.stats) {
+            place = .stats
+        } else if path.last != .stats {
+            path.append(.stats)
+        }
     }
 
-    /// The list of every book, or of everything with one person's name on it.
+    /// Every book, the place; or everything with one person's name on it, a screen over the place you're in.
     func showBooks(by person: BookPerson? = nil) {
+        guard let person else {
+            place = .books
+            return
+        }
         if path.last != .books(by: person) { path.append(.books(by: person)) }
+    }
+
+    /// Every series.
+    func showSeries() {
+        place = .series
     }
 
     /// Search, by voice or by typing: a book by its details, or a line in any book.
     func showSearch() {
-        if path.last != .search { path.append(.search) }
+        place = .search
     }
 
     /// Read along with a book: its read-along and your place in it, from the server, and its text set in type. Opened at a

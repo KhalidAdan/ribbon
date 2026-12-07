@@ -36,19 +36,32 @@ struct SearchView: View {
                     .frame(maxWidth: 1100.scaled)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6.scaled) {
-                        if let problem {
+                        let asked = words.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let series = matchingSeries(asked)
+                        let people = matchingPeople(asked)
+                        if asked.isEmpty {
+                            Browse()
+                        } else if let problem {
                             Text(problem).font(.ui(24)).foregroundStyle(Color.ink2)
-                        } else if !searched.isEmpty && results.isEmpty && books.isEmpty {
+                        } else if !searched.isEmpty && results.isEmpty && books.isEmpty && series.isEmpty && people.isEmpty {
                             Text("Nothing in your books matches “\(searched)”.").font(.ui(24)).foregroundStyle(Color.ink2)
                         }
-                        if !books.isEmpty {
-                            Label(words: "Books")
+                        if !asked.isEmpty && !series.isEmpty {
+                            Label(words: "Series")
+                            ForEach(series) { s in SeriesRow(series: s) }
+                        }
+                        if !asked.isEmpty && !people.isEmpty {
+                            Label(words: "People").padding(.top, series.isEmpty ? 0 : 24.scaled)
+                            PeopleGrid(people: people)
+                        }
+                        if !asked.isEmpty && !books.isEmpty {
+                            Label(words: "Books").padding(.top, series.isEmpty && people.isEmpty ? 0 : 24.scaled)
                             ForEach(books) { book in BookRow(book: book) }
                         }
-                        if !books.isEmpty && !results.isEmpty {
-                            Label(words: "Lines").padding(.top, 24.scaled)
+                        if !asked.isEmpty && !results.isEmpty {
+                            Label(words: "Lines").padding(.top, books.isEmpty && series.isEmpty && people.isEmpty ? 0 : 24.scaled)
                         }
-                        ForEach(results, id: \.self) { result in
+                        ForEach(asked.isEmpty ? [] : results, id: \.self) { result in
                             if let book = model.library?.books.first(where: { $0.id == result.book }) {
                                 ResultRow(result: result, book: book)
                             }
@@ -63,7 +76,9 @@ struct SearchView: View {
         }
         .defaultFocus($fieldFocused, true)
         #if os(iOS)
-        .onAppear { fieldFocused = true }
+        // A place of its own, Search waits for a touch on its field before the keyboard comes up, so the people to
+        // browse by show first; scrolling puts the keyboard away again.
+        .scrollDismissesKeyboard(.immediately)
         #endif
         // Searched a moment after the words stop changing, so dictation and typing ask once, not at every letter.
         .task(id: words) {
@@ -78,6 +93,25 @@ struct SearchView: View {
     #else
     private static let howTo = "Type a book's title or author, or a line you remember, or say it with the keyboard's microphone. Ribbon finds the book, or the sentence in any of your books."
     #endif
+
+    /// The series whose names have every word typed.
+    private func matchingSeries(_ asked: String) -> [Library.Series] {
+        let words = Self.words(asked)
+        guard !words.isEmpty else { return [] }
+        return (model.library?.series ?? []).filter { s in words.allSatisfy { s.name.folded.contains($0) } }
+    }
+
+    /// Everyone who wrote or read a book here whose name has every word typed.
+    private func matchingPeople(_ asked: String) -> [(person: BookPerson, books: Int)] {
+        let words = Self.words(asked)
+        guard !words.isEmpty, let library = model.library else { return [] }
+        let all = library.people(BookPerson.author, of: \.author) + library.people(BookPerson.narrator, of: \.narrator)
+        return all.filter { p in words.allSatisfy { p.person.name.folded.contains($0) } }
+    }
+
+    private static func words(_ asked: String) -> [String] {
+        asked.folded.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
 
     private func search() async {
         let asked = words.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -98,6 +132,97 @@ struct SearchView: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+}
+
+extension String {
+    /// Without case or accents, to match typed words against: "Brontë" is found by "bronte".
+    var folded: String { folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+}
+
+/// Before anything is typed: everyone who wrote or read your books, the most books first, to browse by. Choosing one
+/// lists everything of theirs.
+private struct Browse: View {
+    @Environment(AppModel.self) private var model
+    @State private var everyone = false
+
+    var body: some View {
+        let library = model.library
+        let authors = library?.people(BookPerson.author, of: \.author) ?? []
+        let narrators = library?.people(BookPerson.narrator, of: \.narrator) ?? []
+        VStack(alignment: .leading, spacing: 6.scaled) {
+            if !authors.isEmpty {
+                Label(words: "Authors")
+                PeopleGrid(people: everyone ? authors : Array(authors.prefix(12)))
+            }
+            if !narrators.isEmpty {
+                Label(words: "Narrators").padding(.top, 24.scaled)
+                PeopleGrid(people: everyone ? narrators : Array(narrators.prefix(12)))
+            }
+            if !everyone && (authors.count > 12 || narrators.count > 12) {
+                Button("Everyone") { everyone = true }.buttonStyle(RibbonButtonStyle()).padding(.top, 24.scaled).padding(.horizontal, 20.scaled)
+            }
+        }
+    }
+}
+
+/// People in columns, each with what they did: choosing one lists everything of theirs (BooksView).
+private struct PeopleGrid: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.narrow) private var narrow
+    let people: [(person: BookPerson, books: Int)]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: narrow ? 300 : 440.scaled), spacing: 12.scaled)], alignment: .leading, spacing: 6.scaled) {
+            ForEach(people, id: \.person) { p in
+                Button { model.showBooks(by: p.person) } label: {
+                    HStack(spacing: 16.scaled) {
+                        Text(p.person.name).font(.ui(24, weight: 500)).foregroundStyle(Color.ink).lineLimit(1)
+                        Spacer(minLength: 12.scaled)
+                        Text(role(p)).font(.ui(20)).foregroundStyle(Color.ink3).monospacedDigit()
+                    }
+                    .padding(.vertical, 16.scaled)
+                    .padding(.horizontal, 20.scaled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(LiftStyle.row(radius: 12))
+            }
+        }
+        #if os(tvOS)
+        .focusSection()
+        #endif
+    }
+
+    private func role(_ p: (person: BookPerson, books: Int)) -> String {
+        switch p.person {
+        case .author: return "wrote \(p.books)"
+        case .narrator: return "read \(p.books)"
+        }
+    }
+}
+
+/// A series found by its name: its next book's cover, its name and how many books. It opens the next book's page,
+/// listing the series.
+private struct SeriesRow: View {
+    @Environment(AppModel.self) private var model
+    let series: Library.Series
+
+    var body: some View {
+        let next = series.books.first { model.library?.progress(of: $0)?.finished != true } ?? series.books[0]
+        Button { model.open(next, in: series) } label: {
+            HStack(alignment: .center, spacing: 24.scaled) {
+                CoverView(book: next, size: 72)
+                VStack(alignment: .leading, spacing: 6.scaled) {
+                    Text(series.name).font(.ui(26, weight: 500)).foregroundStyle(Color.ink).lineLimit(1)
+                    Text("\(series.books.count) \(series.books.count == 1 ? "book" : "books") · up next \(series.title(of: next))").font(.ui(20)).foregroundStyle(Color.ink3).lineLimit(1)
+                }
+                Spacer(minLength: 24.scaled)
+            }
+            .padding(.vertical, 16.scaled)
+            .padding(.horizontal, 20.scaled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(LiftStyle.row(radius: 12))
     }
 }
 
