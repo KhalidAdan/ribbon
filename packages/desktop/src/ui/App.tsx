@@ -4,7 +4,11 @@ import { detectPlatform } from "../app/platform";
 import { attachTauriLog, log } from "../app/log";
 import { ControllerContext, useAppState, useController, useCovers } from "./store";
 import { PickLibrary } from "./PickLibrary";
-import { LibraryPane } from "./LibraryPane";
+import { HomePane } from "./HomePane";
+import { BooksPane } from "./BooksPane";
+import { SeriesListPane } from "./SeriesListPane";
+import { SearchPane } from "./SearchPane";
+import { useSearchKeys } from "./SearchField";
 import { PlayerPane } from "./PlayerPane";
 import { PlayerBar } from "./PlayerBar";
 import { PlayerSheet } from "./PlayerSheet";
@@ -17,7 +21,8 @@ import { useKeys } from "./useKeys";
 import { AppKeys } from "./AppKeys";
 import { WhatsNew } from "./WhatsNew";
 import { ScanProgress } from "./ScanProgress";
-import { TopBar, Tabs, type Crumb } from "./Shell";
+import { PLACE_NAMES, TopBar, Tabs, type Crumb } from "./Shell";
+import { placeOf, type Place } from "@ribbon/core/screen";
 import { useSearch } from "./useSearch";
 import { EditBook } from "./EditBook";
 import { useKept } from "./modal";
@@ -108,7 +113,9 @@ function Ready() {
   }));
   const c = useController();
   useKeys(c);
+  useSearchKeys(c);
   useEffect(() => c.installLifecycle(), [c]);
+  // The search's words live here, above the pages, so they're as you left them when you come back to Search.
   const { query, setQuery, found, lines } = useSearch(state.books);
   // The lines found for the words as they stand, not for words since changed.
   const foundLines = lines && lines.for === query.trim() ? lines.found : null;
@@ -121,30 +128,28 @@ function Ready() {
 
   const at = state.screen;
   const pane = at.pane;
+  const place = placeOf(at);
   const reader = at.pane === "reader" ? (state.books.find((b) => b.book.id === at.bookId) ?? null) : null;
   // A book in several series is under the one you came from.
   const series = reader ? c.seriesOfBook(reader.book.id)[0] : at.pane === "series" ? c.detectedSeries().find((g) => g.key === at.key) : undefined;
   const servers = state.sources.filter((s) => s.server).length;
   const counted = (n: number, one: string) => (n === 0 ? "" : `${n} ${one}${n === 1 ? "" : "s"}`);
   const folders = state.sources.length === 1 ? state.sources[0]!.name : [counted(state.sources.length - servers, "folder"), counted(servers, "server")].filter(Boolean).join(" and ");
+  // Where you are: the place a page was opened from first, leading back to it, then the page.
+  const back: Crumb = { label: PLACE_NAMES[place], onClick: () => c.goBack() };
+  const toPlace: Crumb = { label: PLACE_NAMES[place], onClick: () => showPlace(c, place) };
   const crumbs: Crumb[] =
-    pane === "settings"
-      ? [{ label: "Settings" }]
-      : pane === "stats"
-        ? [{ label: "Stats" }]
+    pane === "home"
+      ? [{ label: folders }]
       : reader
         ? at.pane === "reader" && at.fromBookcase
-          ? [{ label: "Library", onClick: () => c.showLibrary() }, { label: "Bookcase", onClick: () => c.openBookcase() }, { label: reader.book.title }]
-          : [{ label: "Library", onClick: () => c.showLibrary() }, ...(series ? [{ label: series.name, onClick: () => c.openSeries(series.key) }] : []), { label: series?.titles?.[reader.book.id] ?? reader.book.title }]
+          ? [toPlace, { label: "Bookcase", onClick: () => c.openBookcase() }, { label: reader.book.title }]
+          : [toPlace, ...(series ? [{ label: series.name, onClick: () => c.openSeries(series.key) }] : []), { label: series?.titles?.[reader.book.id] ?? reader.book.title }]
         : pane === "series"
-          ? [{ label: "Library", onClick: () => c.showLibrary() }, { label: series?.name ?? "Series" }]
+          ? [back, { label: series?.name ?? "Series" }]
           : pane === "bookcase"
-            ? [{ label: "Library", onClick: () => c.showLibrary() }, { label: "Bookcase" }]
-          : [{ label: folders }];
-  const onQuery = (q: string) => {
-    setQuery(q);
-    if (q && pane !== "library") c.showLibrary();
-  };
+            ? [back, { label: "Bookcase" }]
+            : [{ label: PLACE_NAMES[place] }];
 
   // The reader covers the window: nothing under it is drawn, so a page turn never waits on the shelf.
   // The full player opens over it from the dock on a phone; closed, it draws nothing.
@@ -168,10 +173,10 @@ function Ready() {
       <MoveToServer />
       <MoveHome />
       <TheEnd />
-      <TopBar crumbs={crumbs} query={query} onQuery={onQuery} count={matchCount} onSubmit={openFirst} />
+      <TopBar crumbs={crumbs} />
       <Tabs
-        current={pane === "settings" ? "settings" : pane === "stats" ? "stats" : "library"}
-        onSelect={(t) => (t === "settings" ? c.showSettings() : t === "stats" ? c.showStats() : c.showLibrary())}
+        current={place}
+        onSelect={(t) => showPlace(c, t)}
         badges={state.problems.length > 0 ? { settings: <span className="size-1.5 rounded-full bg-place" aria-label={`${state.problems.length} files could not be read`} /> } : {}}
       />
       <div className="min-h-0 flex-1">
@@ -189,8 +194,14 @@ function Ready() {
           <Suspense fallback={<div className="lamplit h-full bg-canvas" />}>
             <BookcasePage />
           </Suspense>
+        ) : pane === "books" ? (
+          <BooksPane />
+        ) : pane === "allSeries" ? (
+          <SeriesListPane />
+        ) : pane === "search" ? (
+          <SearchPane query={query} onQuery={setQuery} found={found} lines={foundLines} count={matchCount} onSubmit={openFirst} />
         ) : (
-          <LibraryPane query={query} onQuery={onQuery} found={found} lines={foundLines} count={matchCount} onSubmit={openFirst} />
+          <HomePane />
         )}
       </div>
       <PlayerBar />
@@ -209,6 +220,24 @@ function Ready() {
       <WhatsNew />
     </>
   );
+}
+
+/** Show one of the places, as its tab does. */
+function showPlace(c: AppController, place: Place): void {
+  switch (place) {
+    case "home":
+      return c.showHome();
+    case "books":
+      return c.showBooks();
+    case "allSeries":
+      return c.showAllSeries();
+    case "search":
+      return c.showSearch();
+    case "stats":
+      return c.showStats();
+    case "settings":
+      return c.showSettings();
+  }
 }
 
 function Loading() {

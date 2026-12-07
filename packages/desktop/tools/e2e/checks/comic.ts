@@ -254,7 +254,7 @@ export const comicCheck: Check = {
       .catch(() => false);
     const missing = credited ? [] : await page.evaluate((all) => all.filter((n) => !document.body.innerText.includes(n)), names);
     t.expect(credited, "its page lists who made it, by role, and its imprint", missing.length > 0 ? `not on the page: ${missing.join(", ")}` : "");
-    await page.evaluate(() => window.__ribbon.showLibrary());
+    await page.evaluate(() => window.__ribbon.showHome());
 
     await page.evaluate(() => window.__ribbon.setComicSettings({ up: "one", fit: "page" }));
 

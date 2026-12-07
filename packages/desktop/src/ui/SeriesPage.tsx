@@ -70,7 +70,7 @@ export function SeriesPage() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape") c.showLibrary();
+      if (e.key === "Escape") c.goBack();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -78,7 +78,7 @@ export function SeriesPage() {
 
   if (!group) {
     return (
-      <EmptyState icon={RectangleStackIcon} title="This series isn’t on the shelf any more" action={<Button onClick={() => c.showLibrary()}>Back to the library</Button>}>
+      <EmptyState icon={RectangleStackIcon} title="This series isn’t on the shelf any more" action={<Button onClick={() => c.goBack()}>Back</Button>}>
         Its books may have left the shelf, or the series was forgotten.
       </EmptyState>
     );

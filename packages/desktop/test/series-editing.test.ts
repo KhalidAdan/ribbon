@@ -146,7 +146,7 @@ describe("deleting a series its folders make", () => {
     c.openSeries("the-primarchs");
     await c.deleteSeries("the-primarchs");
     expect(c.detectedSeries()).toEqual([]);
-    expect(c.getState()).toMatchObject({ screen: { pane: "library" }, seriesSetup: null });
+    expect(c.getState()).toMatchObject({ screen: { pane: "home" }, seriesSetup: null });
     expect(c.getState().books).toHaveLength(3);
     const kept = await bytesToSeries("the-primarchs", await fs.readFile(path.join(root, ".ribbon", "series", "the-primarchs.csv")));
     expect(kept).toMatchObject({ name: "The Primarchs", deleted: true, choices: [] });
@@ -187,7 +187,7 @@ describe("a book in two series", () => {
 
     // The Primarchs was open last; then the reading list's first book is opened from its card.
     c.openSeries("the-primarchs");
-    c.showLibrary();
+    c.showHome();
     c.openReader(fulgrim!, list.key);
     expect(listed()).toBe(list.key);
     // Down its list, to a book The Primarchs has too: still the reading list.
@@ -198,7 +198,7 @@ describe("a book in two series", () => {
     c.openReader(lion!, "the-primarchs");
     expect(listed()).toBe("the-primarchs");
     // Opened from no series, as from Continue: the series opened last.
-    c.showLibrary();
+    c.showHome();
     c.openReader(fulgrim!);
     expect(listed()).toBe("the-primarchs");
   });

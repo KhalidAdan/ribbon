@@ -19,7 +19,7 @@ import { LibraryService } from "./library";
 import { PositionKeeper } from "./positions";
 import { isReadOnly } from "./read-only";
 import { applyEdits, changedFields, diffEdits, readAlongOff, sharedEdits, switchText, type BookEdits, type EditField, type EditValues } from "@ribbon/core/edits";
-import { DEFAULT_VIEW, parseView, type LibraryView } from "@ribbon/core/view";
+import { DEFAULT_VIEW, parseView, type LibraryFilter, type LibraryView, type SortKey } from "@ribbon/core/view";
 import { claimsFor, mergeById, textClaimsFor, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
 import { finishedByRead, openRead } from "@ribbon/core/stats";
 import { goalToday, GoalWatch, newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
@@ -54,7 +54,7 @@ import { openingPlace, parseKeptPlaces, PlaceKeeper, ReadingKeeper, type KeptPla
 import { readingAfter, readyReading, type ExportStatus, type ReadingEvent, type ReadingSession } from "@ribbon/core/reading/session";
 import { OPEN, OPENING, phaseOf, type FolderState, type Phase } from "@ribbon/core/lifecycle";
 import { hearing, IDLE, keepsAwake, transcribingAfter, type Transcribing, type TranscribingEvent } from "@ribbon/core/transcriber";
-import { LIBRARY, pageBook, screenAfter, type Drawer, type FullPlayer, type OnScreen, type Screen, type ScreenEvent } from "@ribbon/core/screen";
+import { HOME, pageBook, placeOf, screenAfter, type Drawer, type FullPlayer, type OnScreen, type Screen, type ScreenEvent } from "@ribbon/core/screen";
 import { homeMoveAfter, NO_MOVE, type HomeMove, type HomeMoveEvent, type HomeMovePlan } from "@ribbon/core/home-move";
 import { followedMs, LEAD_IN_MS, msToText, textToMs, type Alignment, type PairingFix } from "@ribbon/core/reading/align";
 import { anchorsOf, HEARD_FIELDS, heardRows, pairBook, TRANSCRIPT_FIELDS, transcriptAnchors, transcriptRows } from "@ribbon/core/reading/narration";
@@ -723,7 +723,7 @@ export class AppController {
       assetsReady: false,
       coverVersion: 0,
       error: null,
-      ...LIBRARY,
+      ...HOME,
       seriesKey: null,
       editBook: null,
       view: DEFAULT_VIEW,
@@ -2173,7 +2173,7 @@ export class AppController {
     log.info("deleted from the server:", book.book.title);
     // Asked for here, so nothing waits for it to be closed.
     if (this.state.current?.book.book.id === bookId) await this.letGoOfCurrent();
-    if (pageBook(this.state.screen) === bookId) this.showLibrary();
+    if (pageBook(this.state.screen) === bookId) this.leavePage();
     await this.refreshServer(o);
   }
 
@@ -2278,7 +2278,7 @@ export class AppController {
     const at = this.state.screen;
     if (at.pane === "series" && !this.detectedSeries().some((g) => g.key === at.key)) this.toScreen({ type: "gone", series: at.key });
     // Nothing open now: the first screen, with nothing over it.
-    if (this.state.phase === "pick") this.set(LIBRARY);
+    if (this.state.phase === "pick") this.set(HOME);
     await this.saveSources();
   }
 
@@ -4297,9 +4297,41 @@ export class AppController {
 
   // Navigation ----------------------------------------------------------
 
-  showLibrary(): void {
-    this.toScreen({ type: "show", pane: "library" });
+  /** Home: the book you're in, what's next, what came in lately (docs/NAVIGATION.md). */
+  showHome(): void {
+    this.toScreen({ type: "show", pane: "home" });
     this.dropDeletedEverywhere();
+  }
+
+  /** Every book, as a grid of covers, filtered and sorted by the view (`setView`). */
+  showBooks(): void {
+    this.toScreen({ type: "show", pane: "books" });
+    this.dropDeletedEverywhere();
+  }
+
+  /** Books, filtered and sorted as asked, as Home's See all asks for what came in lately or what's in progress. */
+  showBooksWhere(filter: LibraryFilter, sort: SortKey): void {
+    this.setView({ filter, sort, reverse: false });
+    this.showBooks();
+  }
+
+  /** Every series. */
+  showAllSeries(): void {
+    this.toScreen({ type: "show", pane: "allSeries" });
+    this.dropDeletedEverywhere();
+  }
+
+  /** Search: books, series, people and lines in the books. */
+  showSearch(): void {
+    this.toScreen({ type: "show", pane: "search" });
+    this.dropDeletedEverywhere();
+  }
+
+  /** Back to the place the page on screen was opened from, as its breadcrumb and Escape lead. */
+  goBack(): void {
+    const s = this.state.screen;
+    if (s.pane === "reader" && s.fromBookcase) return this.openBookcase();
+    this.toScreen({ type: "show", pane: placeOf(s) });
   }
 
   /** The server this Ribbon is the admin of, or null: the first, when it is connected to several. */
@@ -4325,12 +4357,12 @@ export class AppController {
   }
 
   /**
-   * Everything by one author, or read by one narrator: the library, filtered to them and nothing else. The filter
+   * Everything by one author, or read by one narrator: Books, filtered to them and nothing else. The filter
    * shows as a chip there, which takes it off again.
    */
   showBy(kind: "author" | "narrator", name: string): void {
     this.setView({ ...this.state.view, filter: { [kind]: [name] } });
-    this.showLibrary();
+    this.showBooks();
   }
 
   /** Open the full player over the shelf, optionally straight onto one of its drawers. */
@@ -4575,7 +4607,7 @@ export class AppController {
     if (!(await this.platform.home.reset())) return;
     void this.letGoOfEverything();
     this.opened.clear();
-    this.set({ sources: [], sourceStatus: {}, books: [], positions: {}, current: null, resumeOffer: null, previewing: null, ...LIBRARY, assetsReady: false, series: {}, problems: [], about: {}, scanning: null, canAddFolders: true, moveOffer: null, readOnlyNotice: [], theEnd: null, editBook: null, seriesSetup: null, seriesNew: false, spaceShort: null });
+    this.set({ sources: [], sourceStatus: {}, books: [], positions: {}, current: null, resumeOffer: null, previewing: null, ...HOME, assetsReady: false, series: {}, problems: [], about: {}, scanning: null, canAddFolders: true, moveOffer: null, readOnlyNotice: [], theEnd: null, editBook: null, seriesSetup: null, seriesNew: false, spaceShort: null });
   }
 
   /**
@@ -4817,10 +4849,15 @@ export class AppController {
     this.leaveDeletedSeries(key);
   }
 
-  /** The page of a series that's gone has nothing left to show: back to the library. */
+  /** The page of a series that's gone has nothing left to show: back to the place it was opened from. */
   private leaveDeletedSeries(key: string): void {
     const s = this.state.screen;
-    if (s.pane === "series" && s.key === key && !this.detectedSeries().some((g) => g.key === key)) this.showLibrary();
+    if (s.pane === "series" && s.key === key && !this.detectedSeries().some((g) => g.key === key)) this.leavePage();
+  }
+
+  /** A page whose book or series was just deleted from it: back to the place it was opened from, the full player closed, as a tab shows it. */
+  private leavePage(): void {
+    this.set({ screen: { pane: placeOf(this.state.screen) }, fullPlayer: null });
   }
 
   /** Write a record beside the books in every source that holds one of its members; a server that keeps series keeps it, for every device. */

@@ -77,7 +77,7 @@ export function ReaderPage() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape") c.showLibrary();
+      if (e.key === "Escape") c.goBack();
       if (!book || !series || orderedIds.length === 0) return;
       const i = orderedIds.indexOf(book.book.id);
       // Up and down stay in the series listed, though the next book is in others too.

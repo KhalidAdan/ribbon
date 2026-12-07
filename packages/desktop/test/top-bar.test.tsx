@@ -32,7 +32,7 @@ describe("the top bar", () => {
     act(() =>
       root!.render(
         <ControllerContext.Provider value={app}>
-          <TopBar crumbs={[]} query="" onQuery={() => undefined} count={null} onSubmit={() => undefined} />
+          <TopBar crumbs={[]} />
         </ControllerContext.Provider>,
       ),
     );

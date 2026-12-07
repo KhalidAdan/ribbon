@@ -14,9 +14,12 @@ import { walk, type Meant } from "./support/walk";
  * show the same page, for the same book or series, the same way back, the
  * same full player and drawer, and the same reader over them.
  *
- * One difference is meant, the library's lifecycle's (lifecycle-before-after.test.ts):
+ * Two differences are meant. The library's lifecycle's (lifecycle-before-after.test.ts):
  * removing a folder closes the reader open on one of its books, which the old
- * controller left open over a shelf without it.
+ * controller left open over a shelf without it. And the places' (docs/NAVIGATION.md):
+ * a page whose book or series is gone goes back to the place it was opened from,
+ * Settings or Stats, where the old went back to the library every time. The library
+ * itself is Home now, which is said "library" here, as the old said it.
  */
 
 const DEPTH = Number(process.env.PROOF_DEPTH ?? 3);
@@ -66,7 +69,7 @@ function seenNew(c: AppController): Seen {
   const at = s.screen;
   return {
     phase: s.phase,
-    pane: at.pane,
+    pane: at.pane === "home" ? "library" : at.pane,
     ...(at.pane === "reader" ? { page: `${title(s, at.bookId)}${at.fromBookcase ? ", from the bookcase" : ""}` } : {}),
     ...(at.pane === "series" ? { series: nameOf(c, at.key) } : {}),
     pairedListsFirst: firstFor(c, "Paired"),
@@ -77,14 +80,23 @@ function seenNew(c: AppController): Seen {
 }
 
 const GONE_CLOSES = "the reader on a removed folder's book closes";
+const GOES_BACK = "a page whose book or series is gone goes back to the place it was opened from";
 
 const meant: Meant<Seen> = (o, n, { earlier }) => {
+  const kinds = new Set<string>();
   for (const k of Object.keys(o) as (keyof Seen)[]) {
     if (JSON.stringify(o[k]) === JSON.stringify(n[k])) continue;
-    if (k === "reading" && n.reading === null && (o.reading!.startsWith("gone") || earlier.has(GONE_CLOSES))) continue;
+    if (k === "reading" && n.reading === null && (o.reading!.startsWith("gone") || earlier.has(GONE_CLOSES))) {
+      kinds.add(GONE_CLOSES);
+      continue;
+    }
+    if (k === "pane" && o.pane === "library" && (n.pane === "settings" || n.pane === "stats")) {
+      kinds.add(GOES_BACK);
+      continue;
+    }
     return null;
   }
-  return [GONE_CLOSES];
+  return [...kinds];
 };
 
 const idOf = (c: Either, t: string) => c.getState().books.find((b) => b.book.title === t)?.book.id;
@@ -92,7 +104,7 @@ const LIST = "A reading list";
 const listKey = (c: Either) => c.detectedSeries().find((g) => g.name === LIST)?.key;
 
 const EVENTS: { name: string; act: (c: Either) => unknown }[] = [
-  { name: "show the library", act: (c) => c.showLibrary() },
+  { name: "show the library", act: (c) => (c instanceof AppController ? c.showHome() : c.showLibrary()) },
   { name: "show settings", act: (c) => c.showSettings() },
   { name: "show stats", act: (c) => c.showStats() },
   { name: "open the bookcase", act: (c) => c.openBookcase() },
@@ -144,7 +156,8 @@ describe("what's on screen, before and after it was one status", () => {
     const tally = await walk<Seen>({ events: EVENTS.map((e) => e.name), trace, meant, depth: DEPTH, random: RANDOM_RUNS, length: RANDOM_LENGTH });
     expect(tally.problems).toEqual([]);
     expect(tally.sequences).toBe(EVENTS.length ** DEPTH + RANDOM_RUNS);
-    expect([...tally.meant.keys()]).toEqual([GONE_CLOSES]);
+    expect([...tally.meant.keys()]).toContain(GONE_CLOSES);
+    for (const kind of tally.meant.keys()) expect([GONE_CLOSES, GOES_BACK]).toContain(kind);
     // Every page, both ways to a book's page, the full player on each drawer, and the reader over them.
     expect([...reached].sort()).toEqual(
       [

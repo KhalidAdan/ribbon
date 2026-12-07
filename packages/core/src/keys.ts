@@ -15,7 +15,7 @@ export function appKeyGroups(mac: boolean): KeyGroup[] {
     {
       title: "Anywhere",
       lines: [
-        { keys: ["/", mac ? "⌘+F" : "Ctrl+F"], does: "Search your books" },
+        { keys: ["/", mac ? "⌘+F" : "Ctrl+F"], does: "Search" },
         { keys: ["?"], does: "These keys" },
         { keys: ["Esc"], does: "Back, or close what's open" },
       ],

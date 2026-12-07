@@ -1,9 +1,9 @@
 import { ArrowPathIcon, BookmarkIcon, ChevronRightIcon } from "@heroicons/react/16/solid";
 import { clsx } from "clsx";
 import { Fragment, type ReactNode } from "react";
+import type { Place } from "@ribbon/core/screen";
 import { useAppState, useController } from "./store";
 import { IconButton } from "./Button";
-import { SearchField } from "./SearchField";
 
 export interface Crumb {
   label: string;
@@ -11,11 +11,12 @@ export interface Crumb {
 }
 
 /**
- * The top of every page: the mark, where you are, search, and the one
- * global action (check the folders for changes). Pages are tabs below it.
+ * The top of every page: the mark, where you are, and the one global action
+ * (check the folders for changes). The places are tabs below it, Search
+ * among them (docs/NAVIGATION.md).
  */
-export function TopBar({ crumbs, query, onQuery, count, onSubmit }: { crumbs: Crumb[]; query: string; onQuery: (q: string) => void; count: number | null; onSubmit: () => void }) {
-  const { scanning, hasBooks, transcribing } = useAppState((s) => ({ scanning: s.scanning, hasBooks: s.books.length > 0, transcribing: s.transcribingForServer }));
+export function TopBar({ crumbs }: { crumbs: Crumb[] }) {
+  const { scanning, transcribing } = useAppState((s) => ({ scanning: s.scanning, transcribing: s.transcribingForServer }));
   const c = useController();
   const status = scanning
     ? scanning.stage
@@ -27,7 +28,7 @@ export function TopBar({ crumbs, query, onQuery, count, onSubmit }: { crumbs: Cr
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 px-4 sm:px-5">
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
-        <button type="button" onClick={() => c.showLibrary()} aria-label="Library" className="-ml-1 flex shrink-0 items-center gap-1.5 rounded-md p-1 focus-ring">
+        <button type="button" onClick={() => c.showHome()} aria-label="Home" className="-ml-1 flex shrink-0 items-center gap-1.5 rounded-md p-1 focus-ring">
           <BookmarkIcon className="size-4 fill-place" aria-hidden="true" />
           <span className="text-sm/5 font-semibold text-ink max-sm:hidden">Ribbon</span>
         </button>
@@ -63,11 +64,6 @@ export function TopBar({ crumbs, query, onQuery, count, onSubmit }: { crumbs: Cr
           </p>
         )
       )}
-      {hasBooks && (
-        <div className="w-64 max-sm:hidden">
-          <SearchField value={query} onChange={onQuery} count={count} onSubmit={onSubmit} />
-        </div>
-      )}
       <IconButton label={scanning ? "Checking your folders" : "Check your folders for changes"} icon={ArrowPathIcon} size="sm" onClick={() => void c.rescan()} disabled={scanning !== null} className={clsx(scanning && "[&>svg]:animate-spin")} />
     </header>
   );
@@ -84,15 +80,22 @@ function Ring({ fraction }: { fraction: number }) {
   );
 }
 
-export type Tab = "library" | "stats" | "settings";
+/** Each place's name, as its tab and the first crumb of a page opened from it say it. */
+export const PLACE_NAMES: Record<Place, string> = {
+  home: "Home",
+  books: "Books",
+  allSeries: "Series",
+  search: "Search",
+  stats: "Stats",
+  settings: "Settings",
+};
 
-/** Pages as plain text tabs; the current one in ink with a hairline beneath. */
-export function Tabs({ current, onSelect, badges = {} }: { current: Tab | null; onSelect: (t: Tab) => void; badges?: Partial<Record<Tab, ReactNode>> }) {
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "library", label: "Library" },
-    { id: "stats", label: "Stats" },
-    { id: "settings", label: "Settings" },
-  ];
+/**
+ * The places as plain text tabs, always there, in the same order on every device (docs/NAVIGATION.md); the one
+ * you're in, or that the page on screen was opened from, in ink with a hairline beneath.
+ */
+export function Tabs({ current, onSelect, badges = {} }: { current: Place; onSelect: (t: Place) => void; badges?: Partial<Record<Place, ReactNode>> }) {
+  const tabs = (Object.keys(PLACE_NAMES) as Place[]).map((id) => ({ id, label: PLACE_NAMES[id] }));
   return (
     <nav aria-label="Pages" className="shrink-0 overflow-x-auto border-b border-line px-4 sm:px-5">
       <ul role="list" className="flex gap-5">
@@ -102,7 +105,7 @@ export function Tabs({ current, onSelect, badges = {} }: { current: Tab | null; 
               type="button"
               onClick={() => onSelect(t.id)}
               aria-current={current === t.id ? "page" : undefined}
-              className={clsx("-mb-px flex items-center gap-1.5 border-b py-2.5 text-sm/5 focus-ring", current === t.id ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink")}
+              className={clsx("-mb-px flex items-center gap-1.5 border-b py-2.5 text-base/6 whitespace-nowrap focus-ring sm:text-sm/5", current === t.id ? "border-ink text-ink" : "border-transparent text-ink-2 hover:text-ink")}
             >
               {t.label}
               {badges[t.id]}

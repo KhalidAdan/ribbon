@@ -64,11 +64,13 @@ Tap any sentence to hear the book from there.
 
 Point Ribbon at a folder and it finds the books in it: what you're in the
 middle of, your series in the order you listen to them, and how far you are
-through each. The books stay where they are.
+through each. The books stay where they are. Home, every book, every series,
+search, your stats and the settings are always one press away, the same on
+the desktop, the iPhone, the iPad and the TV.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/library.png">
-  <img src="docs/images/library-light.png" alt="The library: six books in progress, four series with a bar for each book, and an invitation to browse the bookcase.">
+  <img src="docs/images/library-light.png" alt="Home: The Wonderful Wizard of Oz, the book in progress, large on a wash of its cover's green with a Continue button, then a row of the other books in progress, each with a bar along the foot of its cover. Tabs across the top: Home, Books, Series, Search, Stats, Settings.">
 </picture>
 
 | A book's page | A series |

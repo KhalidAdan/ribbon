@@ -1,9 +1,8 @@
 import Foundation
 import Observation
 
-/// One person's library on the server, as the desktop's shelf shows it
-/// (packages/desktop/src/ui/LibraryPane.tsx): what they're in the middle of, then each series,
-/// then every book outside one. The series are the server's (`GET
+/// One person's library on the server, as the desktop's places show it
+/// (docs/NAVIGATION.md): what they're in the middle of, each series, every book. The series are the server's (`GET
 /// /api/series`), the same on every device. Progress comes from their places
 /// on the server (`GET /api/progress`), never with the library list, which
 /// stays the same while people listen.
@@ -103,9 +102,45 @@ final class Library {
         progress[book.id]
     }
 
-    /// Started and not finished, most recently listened first: at most six, as the desktop shows.
+    /// Started and not finished, most recently listened first: Home's first book, then its row Continue.
     var inProgress: [ServerBook] {
-        Array(books.filter { progress[$0.id].map { $0.started && !$0.finished } ?? false }.sorted { lastListened($0) > lastListened($1) }.prefix(6))
+        shelved.filter { progress[$0.id].map { $0.started && !$0.finished } ?? false }.sorted { lastListened($0) > lastListened($1) }
+    }
+
+    /// A book next in a series, and where it comes in it: "2 of 5".
+    struct Next: Identifiable {
+        let book: ServerBook
+        let series: Series
+        let place: String
+        var id: String { "\(series.id)/\(book.id)" }
+    }
+
+    /// The next book of each series you've begun and not finished, when you haven't started it yet: what's underway
+    /// is in Continue. The series heard most recently first, a book next in two series once, for the first.
+    var upNext: [Next] {
+        var found: [Next] = []
+        for series in series {
+            let begun = series.books.contains { progress[$0.id].map { $0.started || $0.finished } ?? false }
+            guard begun, let index = series.books.firstIndex(where: { progress[$0.id]?.finished != true }) else { continue }
+            let next = series.books[index]
+            guard progress[next.id]?.started != true, !found.contains(where: { $0.book.id == next.id }) else { continue }
+            found.append(Next(book: next, series: series, place: "\(index + 1) of \(series.books.count)"))
+        }
+        return found
+    }
+
+    /// The newest books on the shelf, the newest first.
+    func newest(_ count: Int) -> [ServerBook] {
+        Array(shelved.inOrder(.newest).prefix(count))
+    }
+
+    /// Everyone who wrote, or read aloud, a book here, with how many books, the most first: Search's people to browse.
+    func people(_ role: (String) -> BookPerson, of names: (ServerBook) -> String) -> [(person: BookPerson, books: Int)] {
+        var counts: [String: Int] = [:]
+        for book in books {
+            for name in splitPeople(names(book)) { counts[name, default: 0] += 1 }
+        }
+        return counts.sorted { $0.value == $1.value ? $0.key.localizedStandardCompare($1.key) == .orderedAscending : $0.value > $1.value }.map { (role($0.key), $0.value) }
     }
 
     /// The series with books on the shelf, each in its order; the series heard most recently first.
@@ -165,7 +200,7 @@ final class Library {
     }
 
     /// What a book's card says under its author: finished, how far and how long is left, or how long it is
-    /// (packages/desktop/src/ui/LibraryPane.tsx, `standing`); "42% read" for a book that is only its text.
+    /// (packages/desktop/src/ui/shelf-cards.tsx, `standing`); "42% read" for a book that is only its text.
     func standing(of book: ServerBook) -> String {
         guard let p = progress[book.id] else { return length(of: book) }
         if p.finished { return "Finished" }

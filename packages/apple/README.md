@@ -33,14 +33,23 @@ for listening without a network.
   their own sign-in. Someone else signs another person in (the server's
   address is filled in); holding Select on a person takes them off this TV,
   and their places stay on the server.
-- **The library**, as the desktop's: Continue (the books you're in the
-  middle of, most recent first), each series as a card with where you are in
-  it, then an invitation to the bookcase. The series are the server's (`GET
-  /api/series`), the same on every device, with each book's number and its
-  title as the series lists it. A card is one button, which opens the
-  book's page; play is there. A series' card opens its next book's page,
-  which lists that series, though the book is in others too. While a book plays, its title at the top opens the
-  player. Menu goes back to Who's reading.
+- **The places**, as the desktop's (docs/NAVIGATION.md): Home, Books,
+  Series, Search, Stats and Settings as the system's tab bar, along the foot
+  of the iPhone (five: Stats is at the foot of Home there) and along the top
+  of the iPad and the TV. Each tab keeps its own screens, so coming back to
+  one finds it as it was. Home leads with the book you're in, large, on a wash
+  of its cover's colour, with one button to carry on; then rows of covers:
+  the rest of what you're in the middle of, the next book of each series
+  begun, the series, what came in lately; then the invitation to the bookcase.
+  Books is every book as a grid of covers, with chips for where you are in
+  them and the order; Series every series as a stack of covers. The series
+  are the server's (`GET /api/series`), the same on every device, with each
+  book's number and its title as the series lists it. A cover is one button,
+  which opens the book's page; play is there. A series' cover opens its next
+  book's page, which lists that series, though the book is in others too.
+  While a book plays, a bar along the foot of the iPhone and the iPad opens
+  the player; on the TV it's the first thing on Home. Menu on a place goes
+  back to Who's reading.
 - **The bookcase**, a page of its own on every device: every book standing
   spine-out on shelves of dark walnut under 3000 K lamps, the newest first,
   with a label on the shelf's edge where each month begins. The foot of the
@@ -314,12 +323,15 @@ passages.
 
 | File | What |
 | --- | --- |
-| `RibbonApp.swift` | `AppModel`: who's reading, the screens open over the library, the narration. |
+| `RibbonApp.swift` | `AppModel`: who's reading, the place on screen and the screens open over each, the narration. |
+| `Places.swift` | The places as tabs (docs/NAVIGATION.md), each with its own stack of screens, and the bar for what's playing. |
 | `Server/RibbonServer.swift` | The API, as the TV uses it. |
 | `Server/Account.swift` | Everyone signed in here, in the Keychain, and this TV's device id. |
 | `PeopleView.swift`, `SignInView.swift` | Who's reading, and signing in. |
-| `Library/Library.swift` | A person's books and how far through each, grouped as the desktop's shelf. |
-| `Library/LibraryView.swift`, `Library/BookView.swift` | The library, and a book's page with its series. |
+| `Library/Library.swift` | A person's books and how far through each: what's in progress, the series, what's next, who wrote and read them. |
+| `Library/HomeView.swift`, `Library/BooksView.swift`, `Library/SeriesListView.swift` | Home, every book, every series. |
+| `Library/Covers.swift` | A book's cover, and the cards, rows and grids of covers the places are made of. |
+| `Library/BookView.swift` | A book's page, with its series. |
 | `Library/ComicDetails.swift` | A comic's own details as its page words them: its people by role, its dates, the issues it collects, and ComicVine's page. |
 | `Remote.swift` | Every press and touch, seen first: when the person last did anything, and the one press that only wakes something. |
 | `Listening/Listening.swift` | The book being listened to: play, chapters, speed, the sleep timer, the place, resuming, chapter cards, the end. |
@@ -329,7 +341,7 @@ passages.
 | `Listening/Cards.swift`, `Listening/FinishedView.swift`, `Listening/PassagesView.swift` | A chapter's card and Still listening?, the end of a book, and the passages. |
 | `Library/StatsView.swift` | What you've been listening to, as the desktop's Stats. |
 | `Library/Goal.swift` | The daily goal: today against it, and the note when it's met here. |
-| `Library/SearchView.swift` | Search, by voice or typing: a book by its title, author or narrator, or a line in every book. |
+| `Library/SearchView.swift` | Search, by voice or typing: a series, a person, a book by its title, author or narrator, or a line in every book; before anything is typed, people to browse by. |
 | `Listening/Bookmarks.swift` | A book's bookmarks from every device: made of whole sentences here, words or moments elsewhere. |
 | `Listening/BookPlayer.swift` | The narration, streamed: the book's files as one timeline. |
 | `Listening/PlayerView.swift` | The full player, and the chapter list. |
