@@ -22,8 +22,9 @@ struct FinishedView: View {
         ZStack {
             Color.canvas.ignoresSafeArea()
             if Look.phone {
-                // The phone's screen is too short for the cover, the end and what's next together: they scroll.
-                ScrollView { card(book, nexts).padding(.vertical, 24) }
+                GeometryReader { space in
+                    ScrollView { phoneCard(book, nexts, height: space.size.height - 2 * 24).padding(.vertical, 24) }
+                }
             } else {
                 card(book, nexts)
             }
@@ -58,30 +59,77 @@ struct FinishedView: View {
                     UpNext(book: next.book, series: next.series).padding(.top, 64.scaled)
                 }
                 HStack(spacing: 24.scaled) {
-                    if let next {
-                        Button { Task { await model.listenToNext(next.book, in: next.series) } } label: {
-                            Label(model.opening == next.id ? "Opening…" : "Start listening", systemImage: "play.fill")
-                        }
-                        .buttonStyle(RibbonButtonStyle(kind: .primary))
-                        .focused($focused, equals: .next)
-                    }
-                    Button("Done") { model.closeFinished() }
-                        .buttonStyle(RibbonButtonStyle())
-                        .focused($focused, equals: .done)
+                    if let next { start(next) }
+                    done
                 }
                 .padding(.top, (next == nil ? 56 : 32).scaled)
                 // What's next in the other series the book is in.
                 ForEach(nexts.dropFirst()) { other in
-                    Button { Task { await model.listenToNext(other.book, in: other.series) } } label: {
-                        Label(model.opening == other.id ? "Opening…" : "Next in \(other.series.name): \(other.series.title(of: other.book))", systemImage: "play.fill")
-                    }
-                    .buttonStyle(RibbonButtonStyle())
-                    .padding(.top, 24.scaled)
+                    startInstead(other)
+                        .padding(.top, 24.scaled)
                 }
             }
             .frame(maxWidth: 1000.scaled, alignment: .leading)
         }
         .screenEdges(horizontal: 120, vertical: 0)
+    }
+
+    /// On a phone, all of it centred: the cover as large as the rest leaves room for on the screen (`CoverFirst`),
+    /// the title a size down from the TV's, and what's next as a row under a hairline. The phone's screen is too short
+    /// for a large cover with what's next under it, so the cover gives way; where it can give no more, they scroll.
+    private func phoneCard(_ book: ServerBook, _ nexts: [AppModel.NextInSeries], height: CGFloat) -> some View {
+        let next = nexts.first
+        return CoverFirst(height: height) {
+            CoverView(book: book, size: 420, fills: true)
+            VStack(spacing: 0) {
+                Text("The end").font(.ui(24, weight: 500)).foregroundStyle(Color.ink3)
+                Text(book.title).font(.book(46, weight: 500)).foregroundStyle(Color.ink).lineLimit(3).padding(.top, 6)
+                Text(book.author.isEmpty ? "Author unknown" : book.author).font(.ui(26)).foregroundStyle(Color.ink2).padding(.top, 8)
+                Text(howItWent ?? " ")
+                    .font(.ui(26)).foregroundStyle(Color.ink).monospacedDigit()
+                    .padding(.top, 16)
+                    .opacity(howItWent == nil ? 0 : 1)
+                    .animation(.easeOut(duration: 0.3), value: howItWent)
+                if let next {
+                    UpNext(book: next.book, series: next.series, centred: true).padding(.top, 28)
+                }
+                HStack(spacing: 12) {
+                    if let next { start(next) }
+                    done
+                }
+                .padding(.top, 24)
+                ForEach(nexts.dropFirst()) { other in
+                    startInstead(other)
+                        .padding(.top, 12)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    /// Start listening to what's next in the book's first series.
+    private func start(_ next: AppModel.NextInSeries) -> some View {
+        Button { Task { await model.listenToNext(next.book, in: next.series) } } label: {
+            Label(model.opening == next.id ? "Opening…" : "Start listening", systemImage: "play.fill")
+        }
+        .buttonStyle(RibbonButtonStyle(kind: .primary))
+        .focused($focused, equals: .next)
+    }
+
+    /// Start what's next in another series the book is in, instead, named.
+    private func startInstead(_ other: AppModel.NextInSeries) -> some View {
+        Button { Task { await model.listenToNext(other.book, in: other.series) } } label: {
+            Label(model.opening == other.id ? "Opening…" : "Next in \(other.series.name): \(other.series.title(of: other.book))", systemImage: "play.fill")
+        }
+        .buttonStyle(RibbonButtonStyle())
+    }
+
+    private var done: some View {
+        Button("Done") { model.closeFinished() }
+            .buttonStyle(RibbonButtonStyle())
+            .focused($focused, equals: .done)
     }
 
     /// "Started on 3 October, finished today. 11h 20m of listening, over 9 days."
@@ -111,10 +159,12 @@ struct FinishedView: View {
 private struct UpNext: View {
     let book: ServerBook
     let series: Library.Series
+    /// On a phone's centred card, the label is centred, and so is the row, as a whole; its words still read from the left.
+    var centred = false
 
     var body: some View {
         let index = series.books.firstIndex { $0.id == book.id } ?? 0
-        VStack(alignment: .leading, spacing: 22.scaled) {
+        VStack(alignment: centred ? .center : .leading, spacing: 22.scaled) {
             Rectangle().fill(Color.line).frame(height: 1)
             Text("Up next in \(series.name)").font(.ui(24, weight: 500)).foregroundStyle(Color.ink3)
             HStack(spacing: 28.scaled) {
@@ -124,6 +174,7 @@ private struct UpNext: View {
                     Text(book.title).font(.book(40, weight: 500)).foregroundStyle(Color.ink).lineLimit(2)
                     Text("\(book.author.isEmpty ? "" : "\(book.author) · ")\(Format.left(book.durationMs))").font(.ui(22)).foregroundStyle(Color.ink2).monospacedDigit()
                 }
+                .multilineTextAlignment(.leading)
             }
         }
     }

@@ -38,6 +38,39 @@ extension SectionHeader where Actions == EmptyView {
     }
 }
 
+/// A phone's screenful of a book, as two views: its cover, and the rest under it, as the player and the end of a
+/// book draw it. The rest keeps its own height at the foot; the cover is as large as the room above it allows, never
+/// wider than the screen, and centred in that room. Where the rest leaves the cover less than `smallest`, as the
+/// person's largest type can, the cover stays that size and the screenful grows, to be scrolled.
+struct CoverFirst: Layout {
+    let height: CGFloat
+    var spacing: CGFloat = 28
+    var smallest: CGFloat = 120
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        guard subviews.count == 2 else { return CGSize(width: width, height: height) }
+        let (side, rest) = measure(width, subviews)
+        return CGSize(width: width, height: max(height, side + spacing + rest))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let (side, rest) = measure(bounds.width, subviews)
+        let room = bounds.height - rest - spacing
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY + (room - side) / 2), anchor: .top, proposal: ProposedViewSize(width: side, height: side))
+        // Placed as it was measured, with no height to fill: given one, a stack shares it out and can cut a line of
+        // text short.
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - rest), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+
+    /// The cover's side and the rest's height, at this width.
+    private func measure(_ width: CGFloat, _ subviews: Subviews) -> (side: CGFloat, rest: CGFloat) {
+        let rest = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return (max(smallest, min(width, height - spacing - rest)), rest)
+    }
+}
+
 /// How far along, as a hairline in the place colour.
 struct ProgressLine: View {
     let fraction: Double
