@@ -194,7 +194,7 @@ describe("AppController series by hand", () => {
     c.openSeries("my-picks");
     expect(c.getState()).toMatchObject({ screen: { pane: "series", key: "my-picks" }, seriesKey: "my-picks" });
     await c.deleteSeries("my-picks");
-    expect(c.getState().screen).toEqual({ pane: "library" });
+    expect(c.getState().screen).toEqual({ pane: "home" });
     await c.deleteSeries("my-picks-2");
     expect(c.getState().series).toEqual({});
     expect(c.detectedSeries().some((x) => x.key.startsWith("my-picks"))).toBe(false);

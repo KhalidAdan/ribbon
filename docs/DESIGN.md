@@ -69,7 +69,9 @@ greys.
   on white in light. One per screen (play, Save, Continue).
 - Red only for something destructive that is about to happen.
 - A book's colour belongs to the book. A book's page may take a faint
-  wash of its cover's colour behind the header, and on the bookcase each
+  wash of its cover's colour behind the header, and so may Home's first
+  band, the book you're in, large (`packages/desktop/src/ui/HomePane.tsx`);
+  and on the bookcase each
   spine is bound in the cloth nearest its cover's colour (`nearestCloth`
   in `packages/core/src/bookcase/cloth.ts`). Those are the only
   decoration in the app, and they are matte: no gloss anywhere, and the
@@ -77,9 +79,14 @@ greys.
 
 ## 5. Layout
 
-- A top bar carries the app mark, where you are (a breadcrumb), search
-  and the few global actions. Pages are tabs under it, plain text, the
-  current one in `ink` with a 1px underline.
+- A top bar carries the app mark, where you are (a breadcrumb) and the
+  few global actions. The places are tabs under it (Home, Books, Series,
+  Search, Stats, Settings: [NAVIGATION.md](NAVIGATION.md)), plain text,
+  the current one in `ink` with a 1px underline; a page opened from a
+  place keeps its tab lit.
+- Books and series are shown by their covers, in grids and in rows that
+  scroll sideways; your place in a book is a hairline in amber along the
+  foot of its cover.
 - Work going on behind everything (transcribing a server's books) says
   so in the top bar in `ink-2`, with a ring for how far it has got, and
   opens the page that says more. `ink-3` there was too easy to miss.

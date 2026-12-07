@@ -74,7 +74,7 @@ describe("the library's lifecycle", () => {
 
     await c.removeSource(idOf(c, ROOT));
     await settle();
-    expect(c.getState()).toMatchObject({ reading: null, theEnd: null, editBook: null, screen: { pane: "library" } });
+    expect(c.getState()).toMatchObject({ reading: null, theEnd: null, editBook: null, screen: { pane: "home" } });
     c.destroy();
   });
 

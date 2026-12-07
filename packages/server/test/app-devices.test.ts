@@ -246,7 +246,7 @@ describe("deleting a book from a server", () => {
     await until(() => !titled(brother, "Red Book"), 3_000);
     expect(titled(brother, "Red Book")).toBeTruthy();
     expect(existsSync(onBrother)).toBe(true);
-    brother.showLibrary();
+    brother.showHome();
     await until(() => !titled(brother, "Red Book"));
     expect(existsSync(onBrother)).toBe(false);
 

@@ -27,6 +27,11 @@ import type { MemoryHost } from "./support/memory-host";
  *   Ribbon's own, left the reader and a book's details open on books no
  *   longer on the shelf, and a series' page on a series no longer there;
  *   they came back with the folder.
+ *
+ * And one more, not a fix but the redesign's (docs/NAVIGATION.md): a page
+ * whose book is gone goes back to the place it was opened from, Settings or
+ * Stats, where the old went back to the library every time. Home is the
+ * library the old showed, and is said "library" here.
  */
 
 const DEPTH = Number(process.env.PROOF_DEPTH ?? 3);
@@ -69,7 +74,8 @@ function seenOld(c: OldController): Seen {
 function seenNew(c: AppController): Seen {
   const s = c.getState();
   const at = s.screen;
-  const page = at.pane === "reader" ? `reader ${titleOf(s, at.bookId)}` : at.pane === "series" ? `series ${c.detectedSeries().find((g) => g.key === at.key)?.name ?? "a series gone"}` : at.pane;
+  // Home is the library the old controller showed (docs/NAVIGATION.md), said the old way.
+  const page = at.pane === "reader" ? `reader ${titleOf(s, at.bookId)}` : at.pane === "series" ? `series ${c.detectedSeries().find((g) => g.key === at.key)?.name ?? "a series gone"}` : at.pane === "home" ? "library" : at.pane;
   return {
     phase: s.phase,
     error: s.error,
@@ -87,6 +93,9 @@ function seenNew(c: AppController): Seen {
 const NOTHING_OPEN = "nothing open is the first screen";
 const PICKED_AGAIN = "a folder picked again forgets it failed";
 const GONE_CLOSES = "what showed a gone book closes";
+const GOES_BACK = "a page whose book is gone goes back to the place it came from";
+/** The places a page can be opened from besides the library, in these events. */
+const elsewhere = (screen: string | null) => screen === "settings" || screen === "stats";
 
 const meant: Meant<Seen> = (o, n, { event, earlier }) => {
   const kinds = new Set<string>();
@@ -96,7 +105,8 @@ const meant: Meant<Seen> = (o, n, { event, earlier }) => {
     if (was === is) continue;
     if (k === "phase" && o.phase === "ready" && n.phase === "pick" && n.shelf === 0) kinds.add(NOTHING_OPEN);
     else if (k === "screen" && ((o.phase === "ready" && n.phase === "pick") || (earlier.has(NOTHING_OPEN) && n.screen === "library"))) kinds.add(NOTHING_OPEN);
-    else if (k === "screen" && o.screen?.endsWith("gone") && n.screen === "library") kinds.add(GONE_CLOSES);
+    else if (k === "screen" && o.screen?.endsWith("gone") && (n.screen === "library" || elsewhere(n.screen))) kinds.add(GONE_CLOSES);
+    else if (k === "screen" && o.screen === "library" && elsewhere(n.screen)) kinds.add(GOES_BACK);
     else if (k === "error" && o.error !== null && n.error === null && (event.startsWith("pick") || earlier.has(PICKED_AGAIN))) kinds.add(PICKED_AGAIN);
     else if (k === "folders" && o.folders.length === n.folders.length && o.folders.every((f, i) => f === n.folders[i] || (f.includes("Could not open it: not a directory") && !n.folders[i]!.includes("Could not open it")))) kinds.add(PICKED_AGAIN);
     else if ((k === "reading" || k === "editBook") && n[k] === null && (o[k]!.includes("gone") || earlier.has(GONE_CLOSES))) kinds.add(GONE_CLOSES);
@@ -180,6 +190,6 @@ describe("the library's lifecycle, before and after it was written down", () => 
 
   it("reached every phase after boot, every kind of folder, and each fix", () => {
     expect([...reached].filter((r) => !r.endsWith("(seen)")).sort()).toEqual(["a folder open", "a folder that fails its scans", "a folder that is missing", "phase pick", "phase ready"]);
-    expect([...reached].filter((r) => r.endsWith("(seen)")).sort()).toEqual([`${GONE_CLOSES} (seen)`, `${NOTHING_OPEN} (seen)`, `${PICKED_AGAIN} (seen)`].sort());
+    expect([...reached].filter((r) => r.endsWith("(seen)") && !r.startsWith(GOES_BACK)).sort()).toEqual([`${GONE_CLOSES} (seen)`, `${NOTHING_OPEN} (seen)`, `${PICKED_AGAIN} (seen)`].sort());
   });
 });

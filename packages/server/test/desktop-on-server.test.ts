@@ -830,7 +830,7 @@ describe("the desktop on a server", () => {
     expect(book(app, "Told Book")).toBeTruthy();
 
     await app.closeReading();
-    app.showLibrary();
+    app.showHome();
     await soon(() => book(app, "Told Book")).toBeUndefined();
     expect(existsSync(file)).toBe(false);
   }, 30_000);

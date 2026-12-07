@@ -51,7 +51,10 @@ const { counts, profiled } = vi.hoisted(() => {
 });
 
 vi.mock("../src/ui/Shell", async (orig) => profiled(await orig(), "TopBar", "Tabs"));
-vi.mock("../src/ui/LibraryPane", async (orig) => profiled(await orig(), "LibraryPane"));
+vi.mock("../src/ui/HomePane", async (orig) => profiled(await orig(), "HomePane"));
+vi.mock("../src/ui/BooksPane", async (orig) => profiled(await orig(), "BooksPane"));
+vi.mock("../src/ui/SeriesListPane", async (orig) => profiled(await orig(), "SeriesListPane"));
+vi.mock("../src/ui/SearchPane", async (orig) => profiled(await orig(), "SearchPane"));
 vi.mock("../src/ui/SettingsPane", async (orig) => profiled(await orig(), "SettingsPane"));
 vi.mock("../src/ui/StatsPane", async (orig) => profiled(await orig(), "StatsPane"));
 vi.mock("../src/ui/ReaderPage", async (orig) => profiled(await orig(), "ReaderPage"));
@@ -94,7 +97,7 @@ function controller(pane: Showing["pane"]): AppController {
     positions,
     series: { saga: series },
     assetsReady: true,
-    screen: pane === "reader" ? { pane, bookId: playing.book.id, fromBookcase: false } : pane === "series" ? { pane, key: "saga" } : { pane },
+    screen: pane === "reader" ? { pane, bookId: playing.book.id, from: "home", fromBookcase: false } : pane === "series" ? { pane, key: "saga", from: "home" } : pane === "bookcase" ? { pane, from: "home" } : { pane },
     current: { book: playing, settings: defaultSettings(playing.book.id), bookmarks: [], loudnessGainDb: null, silence: null, corrections: [] },
     player: { ...c.getState().player, bookId: playing.book.id, positionMs: HOUR + 1000, durationMs: playing.book.durationMs, status: "playing", chapterIndex: 3 },
   });
@@ -170,7 +173,7 @@ const TICKS = 50;
 
 describe("useAppState", () => {
   it("redraws with every change without a selector, and only when the selection changes with one", async () => {
-    const c = controller("library");
+    const c = controller("home");
     const drawn = { whole: 0, count: 0, book: 0 };
     let title = "";
     function Whole() {
@@ -224,7 +227,7 @@ describe("useAppState", () => {
 });
 
 describe("a player tick", () => {
-  for (const pane of ["library", "settings", "stats", "reader"] as const) {
+  for (const pane of ["home", "books", "allSeries", "search", "settings", "stats", "reader"] as const) {
     it(`redraws only the player bar on the ${pane} page`, async () => {
       const c = controller(pane);
       await mount(c);
@@ -232,25 +235,25 @@ describe("a player tick", () => {
       const r = await play(c, TICKS);
       console.log(`${pane}: redrawn per tick ${JSON.stringify(r.perTick)}, ms per tick ${JSON.stringify(r.msPerTick)}; React ${r.appMsMedian.toFixed(2)} ms a tick (median)`);
       expect(r.perTick.PlayerBar).toBe(1);
-      for (const name of ["Tabs", "TopBar", "LibraryPane", "SettingsPane", "StatsPane", "ReaderPage"]) expect(r.perTick[name] ?? 0, name).toBe(0);
+      for (const name of ["Tabs", "TopBar", "HomePane", "BooksPane", "SeriesListPane", "SearchPane", "SettingsPane", "StatsPane", "ReaderPage"]) expect(r.perTick[name] ?? 0, name).toBe(0);
     });
   }
 
-  it("still redraws the shelf when what it shows changes", async () => {
-    const c = controller("library");
+  it("still redraws Home when what it shows changes", async () => {
+    const c = controller("home");
     await mount(c);
     // A minute on: the shelf's "left" for the playing book moves.
     let r = await play(c, 300);
-    expect(r.perTick.LibraryPane! * 300).toBe(1);
+    expect(r.perTick.HomePane! * 300).toBe(1);
     // Pausing changes the card's button.
     counts.clear();
     act(() => set(c, { player: { ...c.getState().player, status: "paused" } }));
-    expect(counts.get("LibraryPane")?.renders).toBe(1);
+    expect(counts.get("HomePane")?.renders).toBe(1);
     expect(counts.get("Tabs")).toBeUndefined();
     // A saved place moves the book up the shelf.
     counts.clear();
     act(() => set(c, { positions: { ...c.getState().positions, "book-1": { bookId: "book-1", offsetMs: 5000, updatedAt: new Date().toISOString(), device: "test" } } }));
-    expect(counts.get("LibraryPane")?.renders).toBe(1);
+    expect(counts.get("HomePane")?.renders).toBe(1);
     // A new pane redraws the shell.
     counts.clear();
     act(() => c.showSettings());
