@@ -92,25 +92,28 @@ private struct Hero: View {
         let progress = library?.progress(of: book)
         let begun = listening != nil || (progress.map { $0.started && !$0.finished } ?? false)
         let fraction = listening.map { Double($0.positionMs) / Double(max(1, $0.durationMs)) } ?? library?.fraction(of: book) ?? 0
-        let layout = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 40.scaled)) : AnyLayout(HStackLayout(alignment: .center, spacing: 72.scaled))
+        // On a phone, the cover above the words, all of it centred.
+        let along: HorizontalAlignment = narrow ? .center : .leading
+        let edge: Alignment = narrow ? .center : .leading
+        let layout = narrow ? AnyLayout(VStackLayout(alignment: .center, spacing: 40.scaled)) : AnyLayout(HStackLayout(alignment: .center, spacing: 72.scaled))
         layout {
             Button { model.open(book) } label: {
-                CoverView(book: book, size: narrow ? 330 : 420)
+                CoverView(book: book, size: narrow ? 360 : 420)
             }
             .buttonStyle(CoverStyle())
             .accessibilityLabel("\(book.title): its page")
-            VStack(alignment: .leading, spacing: 14.scaled) {
+            VStack(alignment: along, spacing: 14.scaled) {
                 Text(label(listening: listening, begun: begun)).font(.ui(24)).foregroundStyle(Color.ink2)
                 Text(book.title).font(.book(narrow ? 46 : 64, weight: 500)).foregroundStyle(Color.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 let byline = [book.author.isEmpty ? nil : "by \(book.author)", book.narrator.isEmpty ? nil : "read by \(book.narrator)"].compactMap { $0 }.joined(separator: " · ")
                 if !byline.isEmpty { Text(byline).font(.ui(24)).foregroundStyle(Color.ink2).lineLimit(2) }
                 if begun {
-                    VStack(alignment: .leading, spacing: 12.scaled) {
+                    VStack(alignment: along, spacing: 12.scaled) {
                         Text(listening.map { "\(Format.left(Format.atSpeed($0.durationMs - $0.positionMs, $0.speed))) left" } ?? library?.standing(of: book) ?? "")
                             .font(.ui(24)).foregroundStyle(Color.ink).monospacedDigit()
                         ProgressLine(fraction: fraction)
                     }
-                    .frame(maxWidth: 560.scaled, alignment: .leading)
+                    .frame(maxWidth: 560.scaled, alignment: edge)
                     .padding(.top, 18.scaled)
                 }
                 HStack(spacing: 20.scaled) {
@@ -129,9 +132,10 @@ private struct Hero: View {
                     Text(model.problem ?? "Opening…").font(.ui(22)).foregroundStyle(Color.ink2)
                 }
             }
-            .frame(maxWidth: 1000.scaled, alignment: .leading)
+            .multilineTextAlignment(narrow ? .center : .leading)
+            .frame(maxWidth: 1000.scaled, alignment: edge)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: edge)
         .padding(.horizontal, narrow ? 20 : 96.scaled)
         .padding(.top, narrow ? 24 : 56.scaled)
         .padding(.bottom, narrow ? 32 : 64.scaled)

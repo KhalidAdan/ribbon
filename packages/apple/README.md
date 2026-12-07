@@ -229,7 +229,9 @@ for listening without a network.
 - **The end of a book**: a quiet card with when it was started and
   finished and the time spent listening on every device (the server's
   sessions), then Up next in the series, for you to start when you choose:
-  there's no countdown.
+  there's no countdown. On the iPhone it's centred, as the player and the
+  top of Home are, and the cover gives way so that what's next and its
+  buttons fit on the screen.
 - **Your passages**: paused for five minutes in the player or the reader
   with nothing pressed, your bookmarked passages from every book drift by,
   set in Newsreader with the book's title. Any press brings back where you

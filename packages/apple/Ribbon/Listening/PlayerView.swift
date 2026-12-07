@@ -187,37 +187,6 @@ private struct PhoneNowPlaying: View {
     }
 }
 
-/// The phone player's first screenful, as two views: the cover, and the rest. The rest keeps its own height at the
-/// foot; the cover is as large as the room above it allows, never wider than the screen, and centred in that room.
-/// Where the person's type is so large that the cover would be smaller than `smallest`, it stays that size and the
-/// screenful grows, to be scrolled.
-private struct CoverFirst: Layout {
-    let height: CGFloat
-    var spacing: CGFloat = 28
-    var smallest: CGFloat = 120
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 0
-        guard subviews.count == 2 else { return CGSize(width: width, height: height) }
-        let (side, rest) = measure(width, subviews)
-        return CGSize(width: width, height: max(height, side + spacing + rest))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        let (side, rest) = measure(bounds.width, subviews)
-        let room = bounds.height - rest - spacing
-        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY + (room - side) / 2), anchor: .top, proposal: ProposedViewSize(width: side, height: side))
-        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - rest), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: rest))
-    }
-
-    /// The cover's side and the rest's height, at this width.
-    private func measure(_ width: CGFloat, _ subviews: Subviews) -> (side: CGFloat, rest: CGFloat) {
-        let rest = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-        return (max(smallest, min(width, height - spacing - rest)), rest)
-    }
-}
-
 /// The chapter's progress: its name and what's left of it, a line, and the time into it and its length. The timeline
 /// is the chapter: books run ten hours and more, and a whole-book line barely moves.
 private struct ChapterProgress: View {
