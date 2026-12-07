@@ -15,7 +15,7 @@ struct SeriesListView: View {
                 SectionHeader(title: series.count == 1 ? "1 series" : "\(series.count) series", description: byName ? "By name." : "In the order you listen.") {
                     if series.count > 1 {
                         Button { byName.toggle() } label: {
-                            Label(byName ? "By name" : "As you listen", systemImage: "arrow.up.arrow.down")
+                            Label(byName ? "By name" : "As you listen", systemImage: "arrow.up.arrow.down").lineLimit(1).fixedSize()
                         }
                         .buttonStyle(RibbonButtonStyle())
                         .accessibilityLabel("Order: \(byName ? "by name" : "as you listen")")
