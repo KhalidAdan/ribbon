@@ -6,9 +6,12 @@ import SwiftUI
 /// about listening, and the book's chapters, on the right. The focus starts
 /// on play; Menu goes back where you came from, and the narration plays on.
 /// An iPad held upright has the settings under the book, scrolling with it.
+/// A phone gives the book its first screenful, centred, and the settings are
+/// a scroll away (`PhoneNowPlaying`).
 struct PlayerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.upright) private var upright
+    @Environment(\.narrow) private var narrow
     @State private var chapters = false
     @State private var bookmarks = false
     /// A bookmark just made, its note being written.
@@ -24,7 +27,18 @@ struct PlayerView: View {
                     ThisBookGroup(listening: listening, chapters: $chapters, bookmarks: $bookmarks, noting: $noting)
                 }
                 Group {
-                    if upright {
+                    if narrow {
+                        GeometryReader { space in
+                            ScrollView {
+                                VStack(spacing: 24) {
+                                    // The first screenful, less its edges and the peek at the settings' label under it.
+                                    PhoneNowPlaying(listening: listening, playFocused: $playFocused, height: space.size.height - 2 * 16 - PhoneNowPlaying.peek)
+                                    settings
+                                }
+                                .screenEdges(horizontal: 96, vertical: 56)
+                            }
+                        }
+                    } else if upright {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 48.scaled) {
                                 Header(listening: listening)
@@ -79,97 +93,236 @@ private struct Header: View {
             .font(.ui(22))
             .lineLimit(1)
             #endif
-            Text(sentence)
+            Text(listening.whereYouAre(namingTheChapter: true))
                 .font(.ui(26)).foregroundStyle(Color.ink).monospacedDigit()
                 .padding(.leading, 18.scaled)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.lineStrong).frame(width: 2) }
         }
     }
+}
 
+extension Listening {
     /// "Chapter 4, 12% through, 9h 40m left at 1.25×." A chapter by its own name, never its place among the
-    /// markers, which count the credits too.
-    private var sentence: String {
-        let percent = listening.durationMs > 0 ? listening.positionMs * 100 / listening.durationMs : 0
-        let left = Format.left(Format.atSpeed(listening.durationMs - listening.positionMs, listening.speed))
-        let where_ = listening.chapters.count > 1 ? listening.chapter.map { "\($0.title), " } ?? "" : ""
-        return "\(where_)\(percent)% through, \(left) left\(listening.speed != 1 ? " at \(Format.speed(listening.speed))" : "")."
+    /// markers, which count the credits too; left out where the chapter is named just above.
+    fileprivate func whereYouAre(namingTheChapter: Bool) -> String {
+        let percent = durationMs > 0 ? positionMs * 100 / durationMs : 0
+        let left = Format.left(Format.atSpeed(durationMs - positionMs, speed))
+        let where_ = namingTheChapter && chapters.count > 1 ? chapter.map { "\($0.title), " } ?? "" : ""
+        return "\(where_)\(percent)% through, \(left) left\(speed != 1 ? " at \(Format.speed(speed))" : "")."
+    }
+
+    /// Who wrote the book and who reads it, in one line.
+    fileprivate var byline: String {
+        "\(book.author.isEmpty ? "Unknown author" : book.author)\(book.narrator.isEmpty ? "" : ", read by \(book.narrator)")"
+    }
+
+    /// Whether an offer is waiting to be taken or let go (`Offers`).
+    fileprivate var offering: Bool { dozedOffer != nil || resumeOffer != nil }
+}
+
+/// The book in the middle, on the TV and the iPad: its cover with its title and who wrote and reads it beside it, the
+/// chapter's progress, and the transport.
+private struct NowPlaying: View {
+    let listening: Listening
+    var playFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 36.scaled) {
+                CoverView(book: listening.book, size: 300)
+                VStack(alignment: .leading, spacing: 10.scaled) {
+                    Text(listening.book.title).font(.ui(36, weight: 600)).foregroundStyle(Color.ink).lineLimit(3)
+                    Text(listening.byline).font(.ui(24)).foregroundStyle(Color.ink2).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ChapterProgress(listening: listening)
+                .padding(.top, 56.scaled)
+            Transport(listening: listening, playFocused: playFocused)
+                .padding(.top, 40.scaled)
+            if listening.offering {
+                Offers(listening: listening)
+                    .padding(.top, 28.scaled)
+            } else {
+                Text(listening.playing ? " " : "Paused").font(.ui(22)).foregroundStyle(Color.ink3).padding(.top, 20.scaled)
+            }
+        }
     }
 }
 
-/// The book in the middle: its cover, title and who wrote and reads it, the chapter's progress, and the transport.
-private struct NowPlaying: View {
+/// The book on a phone, its first screenful: the cover as large as the screen leaves room for, everything centred
+/// under it, and where you are in the book as a sentence at the foot. `height` is the screenful, less its edges.
+private struct PhoneNowPlaying: View {
+    let listening: Listening
+    var playFocused: FocusState<Bool>.Binding
+    let height: CGFloat
+
+    /// How much of what's under the first screenful shows at its foot: the label of the settings, so they can be
+    /// found by scrolling.
+    static let peek: CGFloat = 52
+
+    var body: some View {
+        CoverFirst(height: height) {
+            CoverView(book: listening.book, size: 300, fills: true)
+            VStack(spacing: 24) {
+                VStack(spacing: 6) {
+                    Text(listening.book.title).font(.ui(36, weight: 600)).foregroundStyle(Color.ink).lineLimit(2)
+                    Text(listening.byline).font(.ui(24)).foregroundStyle(Color.ink2).lineLimit(2)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                ChapterProgress(listening: listening)
+                Transport(listening: listening, playFocused: playFocused)
+                VStack(spacing: 16) {
+                    // The chapter is named over the progress line.
+                    let whereYouAre = listening.whereYouAre(namingTheChapter: false)
+                    Text(listening.playing ? whereYouAre : "Paused, \(whereYouAre)")
+                        .font(.ui(22)).foregroundStyle(Color.ink2).monospacedDigit()
+                        .multilineTextAlignment(.center)
+                    if listening.offering { Offers(listening: listening) }
+                }
+            }
+        }
+    }
+}
+
+/// The phone player's first screenful, as two views: the cover, and the rest. The rest keeps its own height at the
+/// foot; the cover is as large as the room above it allows, never wider than the screen, and centred in that room.
+/// Where the person's type is so large that the cover would be smaller than `smallest`, it stays that size and the
+/// screenful grows, to be scrolled.
+private struct CoverFirst: Layout {
+    let height: CGFloat
+    var spacing: CGFloat = 28
+    var smallest: CGFloat = 120
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        guard subviews.count == 2 else { return CGSize(width: width, height: height) }
+        let (side, rest) = measure(width, subviews)
+        return CGSize(width: width, height: max(height, side + spacing + rest))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let (side, rest) = measure(bounds.width, subviews)
+        let room = bounds.height - rest - spacing
+        subviews[0].place(at: CGPoint(x: bounds.midX, y: bounds.minY + (room - side) / 2), anchor: .top, proposal: ProposedViewSize(width: side, height: side))
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - rest), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: rest))
+    }
+
+    /// The cover's side and the rest's height, at this width.
+    private func measure(_ width: CGFloat, _ subviews: Subviews) -> (side: CGFloat, rest: CGFloat) {
+        let rest = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return (max(smallest, min(width, height - spacing - rest)), rest)
+    }
+}
+
+/// The chapter's progress: its name and what's left of it, a line, and the time into it and its length. The timeline
+/// is the chapter: books run ten hours and more, and a whole-book line barely moves.
+private struct ChapterProgress: View {
+    let listening: Listening
+
+    var body: some View {
+        let chapter = listening.chapter
+        let start = chapter?.startMs ?? 0
+        let length = chapter.map { $0.endMs - $0.startMs } ?? listening.durationMs
+        let inChapter = min(length, max(0, listening.positionMs - start))
+        VStack(alignment: .leading, spacing: 12.scaled) {
+            if let chapter {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(chapter.title).font(.ui(26, weight: 500)).foregroundStyle(Color.ink).lineLimit(1)
+                    Spacer()
+                    Text("-\(Format.duration(Format.atSpeed(length - inChapter, listening.speed)))").font(.ui(22)).foregroundStyle(Color.ink3).monospacedDigit()
+                }
+            }
+            ProgressLine(fraction: length > 0 ? Double(inChapter) / Double(length) : 0).frame(height: 6.scaled)
+            HStack {
+                Text(Format.duration(inChapter))
+                Spacer()
+                Text(Format.duration(length))
+            }
+            .font(.ui(20)).foregroundStyle(Color.ink3).monospacedDigit()
+        }
+        // Read aloud as one thing: the chapter, and how far through it the narration is.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(chapter?.title ?? "The book")
+        .accessibilityValue("\(Format.spoken(inChapter)) of \(Format.spoken(length))")
+    }
+}
+
+/// Back a chapter, back thirty seconds, play or pause, on thirty seconds, on a chapter. On a phone they spread across
+/// its width, the outer two at the progress line's ends.
+private struct Transport: View {
     let listening: Listening
     var playFocused: FocusState<Bool>.Binding
     @Environment(\.narrow) private var narrow
 
     var body: some View {
-        let book = listening.book
-        // The timeline is the chapter: books run ten hours and more, and a whole-book line barely moves.
-        let chapter = listening.chapter
-        let start = chapter?.startMs ?? 0
-        let length = chapter.map { $0.endMs - $0.startMs } ?? listening.durationMs
-        let inChapter = min(length, max(0, listening.positionMs - start))
-        VStack(spacing: 0) {
-            // On a phone, the cover above the title.
-            let top = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 24.scaled)) : AnyLayout(HStackLayout(alignment: .center, spacing: 36.scaled))
-            top {
-                CoverView(book: book, size: 300)
-                VStack(alignment: .leading, spacing: 10.scaled) {
-                    Text(book.title).font(.ui(36, weight: 600)).foregroundStyle(Color.ink).lineLimit(3)
-                    Text("\(book.author.isEmpty ? "Unknown author" : book.author)\(book.narrator.isEmpty ? "" : ", read by \(book.narrator)")").font(.ui(24)).foregroundStyle(Color.ink2).lineLimit(2)
-                }
-                Spacer(minLength: 0)
+        if narrow {
+            HStack(spacing: 0) {
+                previous
+                Spacer(minLength: 8)
+                back
+                Spacer(minLength: 8)
+                play
+                Spacer(minLength: 8)
+                forward
+                Spacer(minLength: 8)
+                next
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .leading, spacing: 12.scaled) {
-                if let chapter {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(chapter.title).font(.ui(26, weight: 500)).foregroundStyle(Color.ink).lineLimit(1)
-                        Spacer()
-                        Text("-\(Format.duration(Format.atSpeed(length - inChapter, listening.speed)))").font(.ui(22)).foregroundStyle(Color.ink3).monospacedDigit()
-                    }
-                }
-                ProgressLine(fraction: length > 0 ? Double(inChapter) / Double(length) : 0).frame(height: 6.scaled)
-                HStack {
-                    Text(Format.duration(inChapter))
-                    Spacer()
-                    Text(Format.duration(length))
-                }
-                .font(.ui(20)).foregroundStyle(Color.ink3).monospacedDigit()
+        } else {
+            HStack(spacing: 36.scaled) {
+                previous
+                back
+                play
+                forward
+                next
             }
-            // Read aloud as one thing: the chapter, and how far through it the narration is.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(chapter?.title ?? "The book")
-            .accessibilityValue("\(Format.spoken(inChapter)) of \(Format.spoken(length))")
-            .padding(.top, 56.scaled)
-            HStack(spacing: narrow ? 12 : 36.scaled) {
-                Button { listening.chapter(by: -1) } label: { Image(systemName: "backward.end.fill") }
-                    .buttonStyle(RoundButtonStyle(size: 72))
-                    .accessibilityLabel("Previous chapter")
-                Button { listening.skip(by: -Listening.skipMs) } label: { Image(systemName: "gobackward.30") }
-                    .buttonStyle(RoundButtonStyle(size: 80))
-                    .accessibilityLabel("Back 30 seconds")
-                Button { listening.playPause() } label: { Image(systemName: listening.playing ? "pause.fill" : "play.fill") }
-                    .buttonStyle(RoundButtonStyle(size: 112, primary: true))
-                    .focused(playFocused)
-                    .accessibilityLabel(listening.playing ? "Pause" : "Play")
-                Button { listening.skip(by: Listening.skipMs) } label: { Image(systemName: "goforward.30") }
-                    .buttonStyle(RoundButtonStyle(size: 80))
-                    .accessibilityLabel("Forward 30 seconds")
-                Button { listening.chapter(by: 1) } label: { Image(systemName: "forward.end.fill") }
-                    .buttonStyle(RoundButtonStyle(size: 72))
-                    .accessibilityLabel("Next chapter")
-            }
-            .padding(.top, 40.scaled)
-            if let ms = listening.dozedOffer {
-                Offer(words: "You dozed off around \(Format.duration(ms))\(chapterOf(ms).map { ", in \(listening.chapters[$0].title)" } ?? "").", take: "Go back to where you dozed off", action: listening.goBackToDozed, dismiss: listening.dozing.forget)
-                    .padding(.top, 28.scaled)
-            } else if let offer = listening.resumeOffer {
-                Offer(words: "You were away for \(Format.away(offer.awayMs)). Start this chapter over?", take: "Start it over", action: listening.restartChapter, dismiss: listening.dismissResumeOffer)
-                    .padding(.top, 28.scaled)
-            } else {
-                Text(listening.playing ? " " : "Paused").font(.ui(22)).foregroundStyle(Color.ink3).padding(.top, 20.scaled)
-            }
+        }
+    }
+
+    private var previous: some View {
+        Button { listening.chapter(by: -1) } label: { Image(systemName: "backward.end.fill") }
+            .buttonStyle(RoundButtonStyle(size: 72))
+            .accessibilityLabel("Previous chapter")
+    }
+
+    private var back: some View {
+        Button { listening.skip(by: -Listening.skipMs) } label: { Image(systemName: "gobackward.30") }
+            .buttonStyle(RoundButtonStyle(size: 80))
+            .accessibilityLabel("Back 30 seconds")
+    }
+
+    private var play: some View {
+        Button { listening.playPause() } label: { Image(systemName: listening.playing ? "pause.fill" : "play.fill") }
+            .buttonStyle(RoundButtonStyle(size: 112, primary: true))
+            .focused(playFocused)
+            .accessibilityLabel(listening.playing ? "Pause" : "Play")
+    }
+
+    private var forward: some View {
+        Button { listening.skip(by: Listening.skipMs) } label: { Image(systemName: "goforward.30") }
+            .buttonStyle(RoundButtonStyle(size: 80))
+            .accessibilityLabel("Forward 30 seconds")
+    }
+
+    private var next: some View {
+        Button { listening.chapter(by: 1) } label: { Image(systemName: "forward.end.fill") }
+            .buttonStyle(RoundButtonStyle(size: 72))
+            .accessibilityLabel("Next chapter")
+    }
+}
+
+/// What's offered on coming back, if anything: to go back to where you dozed off, or to start the chapter over.
+private struct Offers: View {
+    let listening: Listening
+
+    var body: some View {
+        if let ms = listening.dozedOffer {
+            Offer(words: "You dozed off around \(Format.duration(ms))\(chapterOf(ms).map { ", in \(listening.chapters[$0].title)" } ?? "").", take: "Go back to where you dozed off", action: listening.goBackToDozed, dismiss: listening.dozing.forget)
+        } else if let offer = listening.resumeOffer {
+            Offer(words: "You were away for \(Format.away(offer.awayMs)). Start this chapter over?", take: "Start it over", action: listening.restartChapter, dismiss: listening.dismissResumeOffer)
         }
     }
 
