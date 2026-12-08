@@ -131,6 +131,7 @@ describe("what the server answers the Apple app", () => {
     await kept("goal", await ask("GET", "/api/goal?tz=300"));
     await kept("reading", await ask("POST", `/api/books/${id}/reading`, { start: new Date(now - 60_000).toISOString(), end: new Date(now).toISOString(), from: 0, to: 1, keep: true, device: DEVICE }));
     await kept("unfinished", await ask("POST", `/api/books/${id}/unfinished`, { device: DEVICE }));
+    await kept("cleared", await ask("POST", `/api/books/${id}/clear`, { device: DEVICE }));
   });
 
   it("a line found, and a book", async () => {

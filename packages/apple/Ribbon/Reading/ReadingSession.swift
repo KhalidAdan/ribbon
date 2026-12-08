@@ -329,11 +329,25 @@ final class ReadingSession {
 
     /// Out of the book: the reader lets go of the narration, which plays on, and where you read to is kept.
     func close() {
+        _ = closeTelling()
+    }
+
+    /// Out of the book, as `close`, and done once the server has where you read to and the last stretch of reading:
+    /// before the book's history is cleared, so nothing told here lands after the clear.
+    func closeAndWait() async {
+        await closeTelling().value
+    }
+
+    private func closeTelling() -> Task<Void, Never> {
         listening?.onTime = nil
         listening?.onStop = nil
         telling?.cancel()
-        tellReadingPlace(why: .close)
-        endStretch()
+        let place = tellReadingPlace(why: .close)
+        let stretch = endStretch()
+        return Task {
+            await place?.value
+            await stretch?.value
+        }
     }
 
     // What's on the page ------------------------------------------------
@@ -405,13 +419,14 @@ final class ReadingSession {
     }
 
     /// The stretch of reading ends, a minute after its last move at most, and goes to the server when it was long enough.
-    func endStretch(at time: Date = Date()) {
-        guard let stretch else { return }
+    @discardableResult
+    func endStretch(at time: Date = Date()) -> Task<Void, Never>? {
+        guard let stretch else { return nil }
         self.stretch = nil
         let end = min(time, stretch.last.addingTimeInterval(Self.lingerFor))
-        guard end.timeIntervalSince(stretch.start) >= Self.shortest else { return }
+        guard end.timeIntervalSince(stretch.start) >= Self.shortest else { return nil }
         let (server, id, keep) = (server, book.id, keepsSessions)
-        Task { try? await server.read(from: stretch.start, to: end, sentences: stretch.from, to: stretch.to, keep: keep, in: id) }
+        return Task { try? await server.read(from: stretch.start, to: end, sentences: stretch.from, to: stretch.to, keep: keep, in: id) }
     }
 
     /// In a book that is only its text, a bookmark made or left goes back to following where you are, so Menu leaves.
@@ -438,11 +453,12 @@ final class ReadingSession {
     }
 
     /// Where you read to, to the server, if there's somewhere new.
-    private func tellReadingPlace(why: Why) {
-        guard let sentence = readTo else { return }
+    @discardableResult
+    private func tellReadingPlace(why: Why) -> Task<Void, Never>? {
+        guard let sentence = readTo else { return nil }
         readTo = nil
         let (server, id) = (server, book.id)
-        Task { try? await server.tell(sentence: sentence, why: why, in: id) }
+        return Task { try? await server.tell(sentence: sentence, why: why, in: id) }
     }
 
     /// The narration takes the place over: nothing read to is waiting.

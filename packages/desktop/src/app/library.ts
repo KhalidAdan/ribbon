@@ -3,7 +3,7 @@ import type { Bookmark, BookSettings, Position, SilenceRange, LoudnessMeasuremen
 import { RIBBON_DIR, LEGACY_DIR } from "@ribbon/core/scan/walk";
 import { scanLibrary, loadLibrary, ensureChapters, type ScannedBook, type ScanOptions, type ScanResult } from "@ribbon/core/scan/scan";
 import { nowIso, parsePositions, serializePosition, serializePositions } from "@ribbon/core/position";
-import { claimsFor, compact, COMPACT_BYTES, deviceFileName, encodeRecord, FORMAT, fromLegacy, locatorFor, LOG_EXT, logName, mergePlaces, mergeTextPlaces, nextSeq, parseLog, ribbonClaim, textClaimsFor, toPosition, type DeviceInfo, type Locator, type LogRecord, type TextPosRecord, type Why } from "@ribbon/core/poslog";
+import { claimsFor, clearedBooks, compact, COMPACT_BYTES, deviceFileName, encodeRecord, FORMAT, fromLegacy, locatorFor, LOG_EXT, logName, mergePlaces, mergeTextPlaces, nextSeq, parseLog, ribbonClaim, textClaimsFor, toPosition, withoutCleared, type DeviceInfo, type Locator, type LogRecord, type TextPosRecord, type Why } from "@ribbon/core/poslog";
 import { defaultSettings, parseSettings, serializeSettings } from "@ribbon/core/settings";
 import { clipArgs, clipName, clipRange, parseBookmarks, serializeBookmarks } from "@ribbon/core/bookmarks";
 import { applyCorrections, buildChapters, correctionsToRows, rowsToCorrections, CORRECTION_HEADERS, type Correction } from "@ribbon/core/scan/chapters";
@@ -27,6 +27,15 @@ export interface RemoteLog {
   all(): Promise<{ records: LogRecord[]; devices: DeviceInfo[] }>;
   /** A record this device adds. */
   add(record: LogRecord): Promise<void>;
+}
+
+/** A position log read and merged: the place in every book, every record left once the clears are taken out, when each cleared book was cleared, and who the devices are. */
+export interface PositionLog {
+  places: Map<string, Position>;
+  records: LogRecord[];
+  devices: Map<string, DeviceInfo>;
+  /** By Ribbon book id: when its history was last cleared (core/poslog.ts, `clearedBooks`). */
+  cleared: Map<string, number>;
 }
 
 /**
@@ -151,11 +160,12 @@ export class LibraryService {
 
   /**
    * Everything in the positions folder, merged: the place in every book,
-   * every record (for history), and who the devices are. One directory
-   * read. Rejects when the folder cannot be read, so a share that is away
-   * is never mistaken for a library with no positions.
+   * every record (for history) less what a clear took back, when each
+   * cleared book was cleared, and who the devices are. One directory read.
+   * Rejects when the folder cannot be read, so a share that is away is
+   * never mistaken for a library with no positions.
    */
-  async readPositionLog(nowMs = Date.now()): Promise<{ places: Map<string, Position>; records: LogRecord[]; devices: Map<string, DeviceInfo> }> {
+  async readPositionLog(nowMs = Date.now()): Promise<PositionLog> {
     if (this.remote) return this.mergeLog(await this.remote.all(), nowMs);
     const files = await this.host.readTextDir(this.dir("positions"));
     // An empty answer from a folder that is not there is a share that is away.
@@ -190,16 +200,22 @@ export class LibraryService {
     return this.mergeLog({ records, devices: [...devices.values()] }, nowMs);
   }
 
-  /** Every device's records merged into the place in every book, with the devices named. */
-  private async mergeLog(log: { records: LogRecord[]; devices: DeviceInfo[] }, nowMs: number): Promise<{ places: Map<string, Position>; records: LogRecord[]; devices: Map<string, DeviceInfo> }> {
+  /**
+   * Every device's records merged into the place in every book, with the
+   * devices named. What a clear took back is left out first
+   * (docs/POSITION-FORMAT.md, section 3.9), so places, history and reading
+   * agree that a cleared book was never begun.
+   */
+  private async mergeLog(log: { records: LogRecord[]; devices: DeviceInfo[] }, nowMs: number): Promise<PositionLog> {
     const me = await this.me();
     for (const r of log.records) if (r.dev === me.id && r.seq > this.lastSeq) this.lastSeq = r.seq;
     const devices = new Map(log.devices.map((d) => [d.id, d]));
     const names = new Map([...devices].map(([id, d]) => [id, d.name || "another device"]));
     names.set(me.id, me.name);
+    const records = withoutCleared(log.records, nowMs);
     const places = new Map<string, Position>();
-    for (const [id, r] of mergePlaces(log.records, nowMs)) places.set(id, toPosition(id, r, names));
-    return { places, records: log.records, devices };
+    for (const [id, r] of mergePlaces(records, nowMs)) places.set(id, toPosition(id, r, names));
+    return { places, records, devices, cleared: clearedBooks(records, nowMs) };
   }
 
   /** Every book's place, merged from every device. */

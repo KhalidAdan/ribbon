@@ -124,6 +124,31 @@ export class PositionKeeper {
   }
 
   /**
+   * Forget the positions a clear took back: each book's, when it was kept
+   * no later than the book's history was cleared (core/poslog.ts,
+   * `clearedBooks`). Otherwise the next `reconcile` would find it missing
+   * beside the books and write it back, every time, without end. A
+   * position kept since, the book listened to again, stays. Returns the
+   * ids forgotten.
+   */
+  forgetCleared(cleared: ReadonlyMap<string, number>): string[] {
+    const forgotten: string[] = [];
+    for (const [id, at] of cleared) {
+      const have = this.known.get(id);
+      if (!have || Date.parse(have.updatedAt) > at) continue;
+      this.known.delete(id);
+      const queued = this.toShare.get(id);
+      if (queued && Date.parse(queued.updatedAt) <= at) this.toShare.delete(id);
+      forgotten.push(id);
+    }
+    if (forgotten.length > 0) {
+      this.localDirty = true;
+      this.scheduleLocal(true);
+    }
+    return forgotten;
+  }
+
+  /**
    * After reading the share: every position known here that is newer than
    * what the share holds goes back to it. That is how a write made while
    * the share was away, or before a crash, reaches the books.

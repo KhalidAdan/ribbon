@@ -1,7 +1,7 @@
 import { readdir, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { encodeRecord, parseLog, type DeviceInfo, type LogRecord } from "@ribbon/core/poslog";
+import { encodeRecord, parseLog, withoutCleared, type DeviceInfo, type LogRecord } from "@ribbon/core/poslog";
 
 /** A device's id, as the position log writes it: a random UUID, never derived from anything (docs/POSITION-FORMAT.md, section 2). */
 const DEVICE_ID = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,6 +89,15 @@ export class Places {
       .map((d) => ({ id: String(d.device_id), name: String(d.name) }));
     const last = page.at(-1);
     return { records, devices, cursor: String(last ? Number(last.id) : from), more: rows.length > PAGE };
+  }
+
+  /**
+   * The person's log as it stands, every device's records in the order the
+   * server took them, less the history a `clear` took back (docs/POSITION-FORMAT.md,
+   * section 3.9): what everything the server works out from places reads.
+   */
+  records(personId: string): LogRecord[] {
+    return withoutCleared(parseLog(this.export(personId)).records);
   }
 
   /** The person's whole log, every device's records in the order the server took them: the position-log format, one record a line. */

@@ -27,6 +27,8 @@ struct BookView: View {
     @State private var moreAbout = false
     /// Asking the admin whether to delete the book from the server.
     @State private var confirmingDelete = false
+    /// Asking whether to clear the person's history with the book.
+    @State private var confirmingClear = false
     @FocusState private var focused: Focus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.upright) private var upright
@@ -122,6 +124,12 @@ struct BookView: View {
             }
         }
         .defaultFocus($focused, .listen)
+        .alert("Clear your history with \(book.title)?", isPresented: $confirmingClear) {
+            Button("Clear history", role: .destructive) { Task { await clearHistory() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(Self.clearing)
+        }
         #if os(iOS)
         .alert("Delete \(book.title) from the server?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) { Task { await model.deleteFromServer(book) } }
@@ -269,6 +277,9 @@ struct BookView: View {
             if book.audio && isUnderway(progress) {
                 Button("Start again from the beginning") { Task { await model.startAgain(book) } }
             }
+            if progress != nil || !listens.isEmpty {
+                Button("Clear history…", role: .destructive) { confirmingClear = true }
+            }
             // Everything else by the people on its byline: by touch their names lead there too.
             let people = splitPeople(book.author).map(BookPerson.author) + splitPeople(book.narrator).map(BookPerson.narrator)
             if !people.isEmpty {
@@ -355,6 +366,15 @@ struct BookView: View {
     /// Finished, or not after all, on every device; the history then says so.
     private func mark(finished: Bool) async {
         await model.mark(book, finished: finished)
+        await loadListens()
+    }
+
+    /// What clearing takes, and what it leaves.
+    private static let clearing = "Where you are, every listen-through and the time you spent with it go from every device, and it starts again as a book you haven’t begun. Your bookmarks stay. If it’s playing, it stops."
+
+    private func clearHistory() async {
+        await model.clearHistory(of: book)
+        listens = []
         await loadListens()
     }
 

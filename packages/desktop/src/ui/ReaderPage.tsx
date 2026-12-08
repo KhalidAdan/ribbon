@@ -50,6 +50,7 @@ export function ReaderPage() {
   const book = state.books.find((b) => b.book.id === state.bookId) ?? null;
   const [tone, setTone] = useState<Tone>(NEUTRAL_TONE);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   // Every series the book is in, the one you came from first: that one is listed and stepped through.
   const inSeries = useMemo(() => (book ? c.seriesOfBook(book.book.id) : []), [c, book, state.books, state.sources, state.series, state.seriesKey]);
@@ -248,9 +249,35 @@ export function ReaderPage() {
                   ...(next && series ? [{ label: `Open the next book, ${next.book.title}`, onSelect: () => c.openReader(next.book.id, series.key) }] : []),
                   ...(series ? [{ label: "Change the series…", onSelect: () => c.openSeriesSetup(series.key) }] : [{ label: "Make a series…", onSelect: () => c.openNewSeries() }]),
                   ...(fromServer && !remote ? [{ label: `Remove from ${c.here} (${formatBytes(book.book.sizeBytes)})`, onSelect: () => void c.removeDownload(book.book.id), danger: true }] : []),
+                  ...(me.started || me.finished || reading(book.book.id) !== null ? [{ label: "Clear history…", onSelect: () => setConfirmClear(true), danger: true }] : []),
                   ...(c.canDeleteFromServer(book.book.id) ? [{ label: "Delete from the server…", onSelect: () => setConfirmDelete(true), danger: true }] : []),
                 ]}
               />
+              <Dialog
+                open={confirmClear}
+                onClose={() => setConfirmClear(false)}
+                labelId="clear-history-title"
+                title={`Clear your history with ${book.book.title}?`}
+                description="Where you are, every listen-through and the time you spent with it go from every device, and it starts again as a book you haven’t begun. Your bookmarks stay. If it’s playing, it stops."
+                actions={
+                  <>
+                    <Button variant="ghost" onClick={() => setConfirmClear(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="danger"
+                      onClick={() => {
+                        setConfirmClear(false);
+                        void c.clearHistory(book.book.id);
+                      }}
+                    >
+                      Clear history
+                    </Button>
+                  </>
+                }
+              >
+                <div className="h-5 shrink-0" />
+              </Dialog>
               <Dialog
                 open={confirmDelete}
                 onClose={() => setConfirmDelete(false)}

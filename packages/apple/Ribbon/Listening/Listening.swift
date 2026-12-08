@@ -482,10 +482,25 @@ final class Listening {
 
     /// Out of the book: the narration stops, and the place is kept.
     func stop() {
-        endStretch()
-        if player.loaded { tell(.close) }
+        _ = stopTelling()
+    }
+
+    /// Out of the book, as `stop`, and done once the server has the last of it: the place where it stopped and the last
+    /// stretch of listening. Before the book's history is cleared, so nothing told here lands after the clear.
+    func stopAndWait() async {
+        await stopTelling().value
+    }
+
+    /// The narration stops, the place and the last stretch go to the server, and the system's buttons let go of it.
+    private func stopTelling() -> Task<Void, Never> {
+        let last = endStretch()
+        let told = player.loaded ? tell(.close) : nil
         on(.close)
         for command in Self.remoteCommands { command.removeTarget(nil) }
+        return Task {
+            await last?.value
+            await told?.value
+        }
     }
 
     // Inside -----------------------------------------------------------------
@@ -744,11 +759,12 @@ final class Listening {
         return Task { try? await server.listened(from: stretch.start, to: Date(), fromMs: stretch.fromMs, toMs: toMs, speed: stretch.speed, again: false, keep: keep, in: id) }
     }
 
-    private func tell(_ why: Why) {
+    @discardableResult
+    private func tell(_ why: Why) -> Task<Void, Never> {
         toldAt = Date()
         telling += 1
         let (ms, server, id) = (positionMs, server, book.id)
-        Task { [weak self] in
+        return Task { [weak self] in
             let landed = (try? await server.tell(ms, why: why, in: id)) != nil
             guard let self else { return }
             self.telling -= 1
