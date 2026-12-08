@@ -9,6 +9,13 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.55.1",
+    points: [
+      "PDFs read from a server have their photos again. Magazines like White Dwarf keep theirs in a form the server drew as nothing; their pages and covers are drawn again.",
+      "On the iPhone, the player fills the screen, centred, and so do Home's book and the end of a book.",
+    ],
+  },
+  {
     version: "0.55.0",
     points: [
       "Ribbon finds its way by places, always at the top: Home, Books, Series, Search, Stats and Settings.",
