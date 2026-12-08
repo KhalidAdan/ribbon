@@ -9,6 +9,14 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.56.0",
+    points: [
+      "Still here?: when a book plays on with nobody there for 45 minutes, Ribbon pauses it and asks Still here? when you're back, with a way back to where you dozed off. On the iPhone and the iPad it counts while the screen is locked; on the desktop, while nobody touches the computer. Choose the minutes, or Never, in Settings: the same on every device.",
+      "Clear history, from a book's menu: where you are, every listen-through and the time you spent with it go from every device, and the book starts again as one you haven't begun. Bookmarks stay.",
+      "On the iPhone and the iPad, Read along has the previous and next chapter beside play, and the chapter's name opens every chapter to jump to.",
+    ],
+  },
+  {
     version: "0.55.1",
     points: [
       "PDFs read from a server have their photos again. Magazines like White Dwarf keep theirs in a form the server drew as nothing; their pages and covers are drawn again.",
@@ -28,15 +36,5 @@ export const RELEASES: readonly ReleaseNotes[] = [
   {
     version: "0.54.1",
     points: ["Reading a comic by its panels, the page no longer flashes when it changes: the page you're on stays until the next is ready."],
-  },
-  {
-    version: "0.54.0",
-    points: [
-      "Press ? for every key Ribbon answers to.",
-      "After Ribbon updates itself, it says what changed. That's this, and Settings keeps the last few versions.",
-      "An author's or a narrator's name on a book's page leads to everything of theirs you have.",
-      "A server's admin has People under Settings: who is on the server, a link to invite someone, and a way to sign someone out everywhere.",
-      "On the iPhone, the iPad and the TV: a list of every book, type that follows your device's text size, and comics read with the iPhone on its side.",
-    ],
   },
 ];
