@@ -287,6 +287,30 @@ describe("the desktop on a server", () => {
     for (const a of [app, other, away]) a.destroy();
   }, 30_000);
 
+  it("takes the server's Still here? until one is chosen, and keeps the one chosen later on every device", async () => {
+    await stocked();
+    const stillHere = async () => (await asked<{ stillHere: { minutes: number; chosenAt: string | null } }>("/api/still-here")).stillHere;
+    // Nobody chose: the server's default, here 45, stands over this desktop's own.
+    const { app } = await aDesktop();
+    await soon(() => app.getState().stillHere).toEqual({ minutes: 45, chosenAt: null });
+    await app.setStillHere(90);
+    expect((await stillHere()).minutes).toBe(90);
+
+    // Chosen later on the phone: a desktop signing in takes it.
+    const later = new Date(Date.now() + 60_000).toISOString();
+    await server.app.inject({ method: "PUT", url: "/api/still-here", headers: { authorization: `Bearer ${admin}` }, payload: { minutes: 30, chosenAt: later } });
+    const { app: other } = await aDesktop();
+    await soon(() => other.getState().stillHere.minutes).toBe(30);
+
+    // Chosen later still on a desktop that was away: signing in, it's the server's too.
+    const settings = memorySettings();
+    await settings.write({ stillHere: { minutes: 0, chosenAt: new Date(Date.now() + 120_000).toISOString() } });
+    const { app: away } = await aDesktop("admin", { settings });
+    expect(away.getState().stillHere.minutes).toBe(0);
+    await soon(async () => (await stillHere()).minutes).toBe(0);
+    for (const a of [app, other, away]) a.destroy();
+  }, 30_000);
+
   it("sends what's waiting on disconnecting, and finds it all on signing in again", async () => {
     await stocked();
     const { app, settings } = await aDesktop();

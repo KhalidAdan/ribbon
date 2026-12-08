@@ -231,6 +231,12 @@ export interface Host {
    * machine that hears has it.
    */
   stayAwake?(on: boolean): Promise<void>;
+  /**
+   * How long since anyone touched the computer, a key or the mouse
+   * anywhere, in milliseconds; null where the system can't say. Still
+   * here? goes by it (still-here.ts). Absent where there is no such thing.
+   */
+  idleMs?(): Promise<number | null>;
   /** Index a book's MP3s ahead of their first seek, in the background. Optional. */
   audioPrepare?(paths: string[]): Promise<void>;
   /** Make a read-along EPUB from a plan (core/reading/export.ts); resolves to its path. Optional. */

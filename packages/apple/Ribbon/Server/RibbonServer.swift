@@ -255,6 +255,14 @@ struct ListeningStats: Decodable {
     let finishedInAll: Int
 }
 
+/// The person's Still here? (packages/server/src/readalong-routes.ts, `GET /api/still-here`;
+/// packages/core/src/still-here.ts): the minutes a book plays on with nobody there before it pauses, 0 for never, and
+/// when they were chosen; nil for the server's own default.
+struct StillHere: Decodable {
+    let minutes: Int
+    let chosenAt: String?
+}
+
 /// The person's daily goal, and today against it, on this device's days (packages/server/src/readalong-routes.ts,
 /// `GET /api/goal`; packages/core/src/goal.ts).
 struct GoalToday: Decodable {
@@ -566,6 +574,18 @@ struct RibbonServer {
     func chooseGoal(minutes: Int) async throws -> GoalToday.Goal {
         struct Answer: Decodable { let goal: GoalToday.Goal }
         return try await send("PUT", "api/goal", ["minutes": minutes, "chosenAt": Moment.write(Date())], answer: Answer.self).goal
+    }
+
+    /// The person's Still here?, the same on every device: the server's own default until they choose.
+    func stillHere() async throws -> StillHere {
+        struct Answer: Decodable { let stillHere: StillHere }
+        return try await get(Answer.self, "api/still-here").stillHere
+    }
+
+    /// Choose Still here?, for every device: the server keeps it unless one was chosen later, and says which stands.
+    func chooseStillHere(minutes: Int) async throws -> StillHere {
+        struct Answer: Decodable { let stillHere: StillHere }
+        return try await send("PUT", "api/still-here", ["minutes": minutes, "chosenAt": Moment.write(Date())], answer: Answer.self).stillHere
     }
 
     /// What the person has been listening to, on this device's days.

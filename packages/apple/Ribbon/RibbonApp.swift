@@ -42,11 +42,32 @@ struct RibbonApp: App {
                 Remote.used()
                 Task { await model.cameToFront() }
             }
+            #if os(iOS)
+            // Stopped for someone who may have fallen asleep with the screen locked: asked once they're back (Dozing).
+            .alert("Still here?", isPresented: Binding(get: { model.inFront && model.listening?.dozing.askOnReturn == true }, set: { if !$0 { model.listening?.dozing.answered() } }), presenting: model.listening) { listening in
+                if listening.dozedOffer != nil {
+                    Button("Go back to where you dozed off") { listening.goBackToDozed() }
+                }
+                Button("Keep listening") { if !listening.playing { listening.playPause() } }
+                Button("Not now", role: .cancel) {}
+            } message: { listening in
+                Text(StillHereWords.paused(after: model.stillHereMinutes, dozedAt: listening.dozedOffer))
+            }
+            #endif
         }
     }
 }
 
 #if os(iOS)
+/// What "Still here?" says, on coming back to a book that paused with the screen locked.
+enum StillHereWords {
+    static func paused(after minutes: Int, dozedAt ms: Int?) -> String {
+        let away = minutes % 60 == 0 ? (minutes == 60 ? "an hour" : "\(minutes / 60) hours") : "\(minutes) minutes"
+        let dozed = ms.map { " You dozed off around \(Format.duration($0))." } ?? ""
+        return "After \(away) with the screen locked, the book paused.\(dozed)"
+    }
+}
+
 /// Tells every screen whether it's held upright (`upright`) and whether it's as narrow as a phone (`narrow`), and
 /// again as it turns or its window changes.
 private struct SaysWhichWayUp: ViewModifier {
@@ -147,6 +168,11 @@ final class AppModel {
     private(set) var keepsSessions = true
     /// Their daily goal, and today against it.
     private(set) var goal: DailyGoal?
+    /// Their Still here? (packages/core/src/still-here.ts): the minutes a book plays on with nobody there before it
+    /// pauses, 0 for never, the same on every device; their server's default until they choose.
+    private(set) var stillHereMinutes = 45
+    /// Whether the screen is locked (the iPhone's and the iPad's): out of sight, but Still here? counts.
+    private(set) var screenLocked = false
     /// Whether they are the server's admin, who may delete its books from the iPad and the iPhone.
     private(set) var isAdmin = false
 
@@ -167,6 +193,10 @@ final class AppModel {
         self.shared = shared
         if people.count == 1, !asksWhoIsReading { choose(people[0]) }
         Task { [weak self] in await self?.watchStillness() }
+        #if os(iOS)
+        Task { [weak self] in await self?.watchTheLock(locks: true) }
+        Task { [weak self] in await self?.watchTheLock(locks: false) }
+        #endif
     }
 
     /// The server's name, as people know it.
@@ -216,6 +246,12 @@ final class AppModel {
         let goal = DailyGoal(server: server)
         self.goal = goal
         Task { await goal.load() }
+        stillHereMinutes = 45
+        Task { [weak self] in
+            let kept = try? await server.stillHere()
+            guard let self, let kept, self.server?.account.id == server.account.id else { return }
+            self.keepStillHere(kept.minutes)
+        }
         isAdmin = false
         #if os(iOS)
         Task { [weak self] in
@@ -233,6 +269,41 @@ final class AppModel {
         listening?.keepsSessions = on
         UserDefaults.standard.set(on, forKey: Self.sessionsKey(server.account))
     }
+
+    /// The minutes there are to choose from for Still here?, as the desktop has them; 0 is never.
+    static let stillHereChoices = [0, 15, 30, 45, 60, 90, 120]
+
+    /// The next of the choices after the one now, round again after the last: how the TV's remote chooses.
+    var nextStillHere: Int {
+        let at = Self.stillHereChoices.firstIndex(of: stillHereMinutes) ?? 0
+        return Self.stillHereChoices[(at + 1) % Self.stillHereChoices.count]
+    }
+
+    /// Choose Still here?, on every device: the server keeps it unless one was chosen later.
+    func chooseStillHere(_ minutes: Int) async {
+        guard let server else { return }
+        keepStillHere(minutes)
+        if let stands = try? await server.chooseStillHere(minutes: minutes), self.server?.account.id == server.account.id {
+            keepStillHere(stands.minutes)
+        }
+    }
+
+    private func keepStillHere(_ minutes: Int) {
+        stillHereMinutes = minutes
+        listening?.dozing.askAfter = Dozing.after(minutes: minutes)
+    }
+
+    #if os(iOS)
+    /// The screen locking, or unlocking, as the phone's data protection says (a phone with no passcode never says):
+    /// either is a press of the side button, someone there, so Still here? counts from the moment it locked.
+    private func watchTheLock(locks: Bool) async {
+        let name = locks ? UIApplication.protectedDataWillBecomeUnavailableNotification : UIApplication.protectedDataDidBecomeAvailableNotification
+        for await _ in NotificationCenter.default.notifications(named: name) {
+            screenLocked = locks
+            Remote.used()
+        }
+    }
+    #endif
 
     /// Back to Who's reading. The narration is the person's, so it stops, and their place is kept.
     func switchReader() {
@@ -674,6 +745,8 @@ final class AppModel {
         made.keepsSessions = keepsSessions
         made.showsCards = { [weak self] in self?.bookOnScreen ?? false }
         made.inFront = { [weak self] in self?.inFront ?? true }
+        made.screenLocked = { [weak self] in self?.screenLocked ?? false }
+        made.dozing.askAfter = Dozing.after(minutes: stillHereMinutes)
         made.onFinish = { [weak self, weak made] in
             guard let self, let made else { return }
             self.passages = nil

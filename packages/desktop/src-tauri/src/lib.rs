@@ -6,6 +6,7 @@ pub mod comic_small;
 pub mod ebook;
 pub mod frames;
 pub mod awake;
+pub mod idle;
 pub mod quit;
 pub mod speech;
 mod system_sleep;
@@ -139,6 +140,7 @@ pub fn run() {
             ebook::ebook_open,
             ebook::export::ebook_export,
             awake::stay_awake,
+            idle::idle_ms,
             quit::quit_heard,
             quit::quit,
             speech::speech_openings,

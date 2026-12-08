@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The TV's settings, as the desktop keeps its own in Settings: whether this
-/// TV keeps listening sessions, what is behind a comic's page, and who's
+/// TV keeps listening sessions, the daily goal and Still here?, what is behind a comic's page, and who's
 /// reading on which server, with the way back to Who's reading. Reached from
 /// the person's name at the top of the library; Menu goes back.
 struct SettingsView: View {
@@ -46,6 +46,12 @@ struct SettingsView: View {
                                 }
                                 .buttonStyle(LiftStyle.row())
                             }
+                            Button { Task { await model.chooseStillHere(model.nextStillHere) } } label: {
+                                Row(title: "Still here?", description: Self.stillHere) {
+                                    Text(Self.minutes(model.stillHereMinutes)).monospacedDigit()
+                                }
+                            }
+                            .buttonStyle(LiftStyle.row())
                         }
                         Rows(label: "Comics") {
                             Button { ground = ground.next } label: {
@@ -80,6 +86,22 @@ struct SettingsView: View {
                 .screenEdges(horizontal: 96, vertical: 72)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    #if os(tvOS)
+    private static let stillHere = "With nothing pressed this long while a book plays, the TV asks if you're still listening, and stops at the end of the sentence when nobody answers. The same on every device."
+    #else
+    private static let stillHere = "With the screen locked this long while a book plays, it pauses, and asks Still here? when you're back. In front of you with nothing touched, it asks first. The same on every device."
+    #endif
+
+    /// Still here?'s minutes, as the row shows them.
+    private static func minutes(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "Never"
+        case 90: "1½ hr"
+        case let m where m % 60 == 0: "\(m / 60) hr"
+        default: "\(minutes) min"
         }
     }
 }

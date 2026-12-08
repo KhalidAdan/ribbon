@@ -213,7 +213,9 @@ for listening without a network.
   right, as Kurosawa's intertitles are. Never on a chapter you skipped or
   sought to, nor while a sleep timer is about to stop it, an end-of-chapter
   timer is set, or Still listening? is asking. Play pauses it as ever.
-- **Dozing off**: after forty minutes of narration with nothing pressed or
+- **Dozing off**: after the person's Still here? minutes of narration (45
+  unless they chose otherwise in Settings, or their server did:
+  `RIBBON_STILL_HERE_MINUTES`) with nothing pressed or
   touched and no sleep timer, a quiet Still listening? Any press answers it
   and does nothing else. With no answer within a minute the narration stops
   at the end of the sentence (it fades out, as the sleep timer does, in a
@@ -226,6 +228,14 @@ for listening without a network.
   no record for it. The Siri Remote has no motion sensors, so presses and
   touches are all there is to go by (`Remote.swift`), and only while Ribbon
   is in front: behind the home screen, its presses go to other apps.
+  On the iPhone and the iPad it counts with the screen locked too, from the
+  moment it locked (locking, unlocking and the headphones' and lock
+  screen's controls are presses of their own): nobody sees the question, so
+  a minute later the narration stops all the same, and unlocking asks
+  "Still here?", to go back to where you dozed off or keep listening. Behind
+  another app with the screen on, someone is using the phone, and it
+  doesn't count. The lock is known by the phone's data protection, so a
+  phone with no passcode never counts as locked.
 - **The end of a book**: a quiet card with when it was started and
   finished and the time spent listening on every device (the server's
   sessions), then Up next in the series, for you to start when you choose:

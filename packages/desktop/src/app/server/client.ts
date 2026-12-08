@@ -1,5 +1,6 @@
 import { panelsFrom, type Panel } from "@ribbon/core/comic/panels";
 import type { DailyGoal } from "@ribbon/core/goal";
+import type { StillHere } from "@ribbon/core/still-here";
 import type { DeviceInfo, LogRecord } from "@ribbon/core/poslog";
 import type { EditValues } from "@ribbon/core/edits";
 import type { ComicShape } from "@ribbon/core/comic-name";
@@ -277,6 +278,17 @@ export class ServerClient {
   async chooseGoal(goal: DailyGoal): Promise<DailyGoal> {
     const r = await this.send("/api/goal", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(goal) });
     return ((await r.json()) as { goal: DailyGoal }).goal;
+  }
+
+  /** The person's Still here?, as the server keeps it, or its own default (packages/core/src/still-here.ts). */
+  async stillHere(): Promise<StillHere> {
+    return ((await (await this.get("/api/still-here")).json()) as { stillHere: StillHere }).stillHere;
+  }
+
+  /** Choose Still here?: the server keeps it unless one was chosen later, and answers with the one that stands. */
+  async chooseStillHere(stillHere: StillHere): Promise<StillHere> {
+    const r = await this.send("/api/still-here", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(stillHere) });
+    return ((await r.json()) as { stillHere: StillHere }).stillHere;
   }
 
   /** Who's signed in: their name, and whether they're the server's admin. */

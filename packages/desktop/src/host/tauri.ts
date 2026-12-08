@@ -163,6 +163,8 @@ export function tauriHost(): Host {
           stayAwake: (on: boolean) => invoke<void>("stay_awake", { on }),
         }
       : {}),
+    // Still here? (core/still-here.ts): how long since anyone touched the computer, null where it can't say.
+    idleMs: () => invoke<number | null>("idle_ms"),
     audioPrepare: (paths) => invoke<void>("audio_prepare", { paths }),
     async exportEbook(plan, onProgress) {
       const unlisten = await listen<{ done: number; total: number }>("ribbon://export-progress", (e) => onProgress(e.payload.done, e.payload.total));

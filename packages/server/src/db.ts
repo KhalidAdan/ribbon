@@ -292,6 +292,15 @@ CREATE TABLE IF NOT EXISTS person_goal (
   chosen_at TEXT NOT NULL
 );
 
+-- A person's Still here? (packages/core/src/still-here.ts): the minutes a book plays on with nobody there before it
+-- pauses, the same on every device; the one chosen later stands. None kept, the server's default.
+CREATE TABLE IF NOT EXISTS person_still_here (
+  person_id TEXT PRIMARY KEY,
+  minutes INTEGER NOT NULL,
+  -- When it was chosen, ISO, on whichever device chose it.
+  chosen_at TEXT NOT NULL
+);
+
 -- Who each of a person's devices is: what it calls itself.
 CREATE TABLE IF NOT EXISTS place_device (
   person_id TEXT NOT NULL,

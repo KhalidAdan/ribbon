@@ -1,12 +1,19 @@
 import Foundation
 import Observation
 
-/// Falling asleep to a book. After forty minutes of narration with nothing
-/// pressed or touched and no sleep timer set, the TV asks, quietly, whether
-/// you're still listening. With no answer within a minute it stops at the
-/// end of the sentence, and keeps where you dozed off: the moment of the
-/// narration when you last pressed or touched anything. Next time, it
-/// offers to go back there.
+/// Falling asleep to a book. After the person's Still here? minutes of
+/// narration (packages/core/src/still-here.ts: forty-five, unless they or
+/// their server chose otherwise) with nothing pressed or touched and no
+/// sleep timer set, the TV asks, quietly, whether you're still listening.
+/// With no answer within a minute it stops at the end of the sentence, and
+/// keeps where you dozed off: the moment of the narration when you last
+/// pressed or touched anything. Next time, it offers to go back there.
+///
+/// On the iPhone and the iPad it counts with the screen locked too, from the
+/// moment it locked, which is a press of its own: nobody sees the question
+/// there, so the narration stops a minute later all the same, and coming
+/// back asks "Still here?" (`askOnReturn`). The headphones' and the lock
+/// screen's own controls are presses too.
 ///
 /// That moment is kept on this TV, for each person and book, as the speed
 /// is: it's about this sofa and this night, of no use to the phone or the
@@ -18,7 +25,7 @@ import Observation
 /// answers (docs/STATE-MACHINES.md).
 ///
 /// ```
-///  awake ── forty minutes, nothing pressed ──▶ asked ── a minute, no answer ──▶ stopping ── reached ──▶ awake, dozed
+///  awake ── the person's minutes, nothing pressed ──▶ asked ── a minute, no answer ──▶ stopping ── reached ──▶ awake, dozed
 ///  asked, stopping ── a press or a touch, a sleep timer, the app sent behind, the narration stopped ──▶ awake
 ///  stopping ── the narration moved ──▶ asked
 /// ```
@@ -61,10 +68,18 @@ final class Dozing {
         return Date().timeIntervalSince(since) > answerWithin
     }
 
-    /// How long with nothing pressed before it asks, and how long it waits for an answer: forty minutes and one, unless
-    /// the tests say otherwise.
-    @ObservationIgnored var askAfter = Waits.of(40 * 60, quick: 20)
+    /// Stopped with nobody there to see it asked, the screen locked: "Still here?" is asked when they're back.
+    private(set) var askOnReturn = false
+
+    /// How long with nothing pressed before it asks, and how long it waits for an answer: the person's minutes and
+    /// one, unless the tests say otherwise.
+    @ObservationIgnored var askAfter = Dozing.after(minutes: 45)
     @ObservationIgnored var answerWithin = Waits.of(60, quick: 10)
+
+    /// How long with nothing pressed before it asks, for someone whose Still here? is these minutes: never at 0.
+    static func after(minutes: Int) -> TimeInterval {
+        minutes > 0 ? Waits.of(TimeInterval(minutes * 60), quick: 20) : .infinity
+    }
 
     @ObservationIgnored private var stoppedAt: Int?
     @ObservationIgnored private var awakeMs: Int
@@ -96,8 +111,8 @@ final class Dozing {
     }
 
     /// A moment heard while the narration plays. A press or a touch since the last is the person awake here, and
-    /// their answer if they were asked. Nothing is asked while `quiet`: a sleep timer is set, or the app is behind the
-    /// home screen.
+    /// their answer if they were asked. Nothing is asked while `quiet`: a sleep timer is set, or the app is behind
+    /// another with the screen on.
     func heard(_ ms: Int, quiet: Bool) {
         if Remote.lastInput != inputSeen {
             inputSeen = Remote.lastInput
@@ -125,12 +140,19 @@ final class Dozing {
         become(.asked(since: since))
     }
 
-    /// Stopped with no answer: where they were last awake is kept for next time.
-    func dozed(stoppedAt ms: Int) {
+    /// Stopped with no answer: where they were last awake is kept for next time. `away`, the screen locked, nobody saw
+    /// the question: it's asked again when they're back.
+    func dozed(stoppedAt ms: Int, away: Bool = false) {
         become(.awake)
         dozedAt = awakeMs
         stoppedAt = ms
+        askOnReturn = away
         UserDefaults.standard.set([awakeMs, ms], forKey: key)
+    }
+
+    /// Back, and "Still here?" answered, whichever way.
+    func answered() {
+        askOnReturn = false
     }
 
     /// Gone back there, or not wanted.

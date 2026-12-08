@@ -106,6 +106,13 @@ final class ContractTests: XCTestCase {
         _ = try answer("goal-chosen", as: Chosen.self)
     }
 
+    func testStillHere() throws {
+        struct Kept: Decodable { let stillHere: StillHere }
+        let kept = try answer("still-here", as: Kept.self).stillHere
+        XCTAssertNil(kept.chosenAt)
+        XCTAssertNotNil(try answer("still-here-chosen", as: Kept.self).stillHere.chosenAt)
+    }
+
     func testStats() throws {
         let stats = try answer("stats", as: ListeningStats.self)
         XCTAssertEqual(stats.days.count, 2)

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the narration brings up on its own, over whichever screen is in
 /// front: a chapter's card as the narration crosses into it, and Still
-/// listening? after forty minutes with nothing pressed.
+/// listening? after the person's Still here? minutes with nothing pressed.
 
 /// A chapter's card, the way a Kurosawa film puts up its intertitles: the
 /// screen given over to the chapter's number and its title, set large in
@@ -74,7 +74,7 @@ private struct Wiped: ViewModifier {
     }
 }
 
-/// Asked after forty minutes of narration with nothing pressed: any press
+/// Asked after the person's Still here? minutes of narration with nothing pressed: any press
 /// answers, and goes no further (Remote). Unanswered, the narration stops at
 /// the end of the sentence a minute later (Dozing). On the iPad, any touch.
 struct StillListening: View {
