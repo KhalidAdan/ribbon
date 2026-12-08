@@ -473,9 +473,11 @@ private struct ThisBookGroup: View {
     #endif
 }
 
-/// Every chapter, the one playing marked in amber: choosing one plays from its start.
-private struct ChapterSheet: View {
+/// Every chapter, the one playing marked in amber: choosing one plays from its start. The reader chooses for itself,
+/// so the page goes with the narration (ReadingSession, `listen(fromChapter:)`).
+struct ChapterSheet: View {
     let listening: Listening
+    var choose: ((Int) -> Void)? = nil
     let onDone: () -> Void
     @FocusState private var focused: Int?
 
@@ -489,7 +491,7 @@ private struct ChapterSheet: View {
                     ForEach(Array(listening.chapters.enumerated()), id: \.offset) { index, chapter in
                         let now = index == listening.chapterIndex
                         Button {
-                            listening.play(from: chapter.startMs)
+                            if let choose { choose(index) } else { listening.play(from: chapter.startMs) }
                             onDone()
                         } label: {
                             HStack(spacing: 24.scaled) {

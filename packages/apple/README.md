@@ -159,8 +159,11 @@ for listening without a network.
   while it's paused is reading, as it is on the desktop: once you rest on a
   sentence for five seconds, and as you leave the book, it goes to the
   server as your reading place, so every device opens there and Continue
-  listening carries on from it. On the iPad and the iPhone, the contents
-  (the list beside Aa) go to a chapter's first sentence.
+  listening carries on from it. On the iPad and the iPhone, the chapter's
+  name under the column opens the narration's chapters, as the player lists
+  them: choosing one plays from its start and the page goes with it. A book
+  with one chapter, or only its text, lists its contents there instead,
+  which go to a chapter's first sentence.
 - **Books that are only their text** are on the shelf as on the desktop,
   "EPUB" where a recording would say how long it is, and "42% read" once
   started. Their page reads them (Read, Continue reading), in the same column
@@ -281,9 +284,10 @@ history and the series are on the left, as everywhere else.
   remote glides through them. Tapping a sentence goes to it, and tapping it
   again listens from it. Under the column are the remote's buttons: Listen
   from here and Return to narrator either side of play when you're away from
-  the narrator, and, following it, Again, which is the remote's Left (from
-  the start of the sentence being read, and a sentence further back each
-  time). Holding a sentence starts a bookmark, tapping or scrolling takes in
+  the narrator, and, following it, the chapter before and the next either
+  side of play, as the player has them, and Again between the chapter before
+  and play, which is the remote's Left (from the start of the sentence being
+  read, and a sentence further back each time). Holding a sentence starts a bookmark, tapping or scrolling takes in
   more, and Keep bookmark or Cancel finish it; holding a bookmark offers to
   delete it. Turning the iPad keeps your sentence where the eyes are.
 - **Aa**, at the far right of the reader's buttons while you follow the
