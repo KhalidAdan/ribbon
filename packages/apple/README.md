@@ -72,7 +72,10 @@ for listening without a network.
   long shelf, scrolled with a finger, one camera walking along it. The phone
   may turn sideways only there (`Ribbon/Bookcase/`). The cloth is
   ambientCG's Fabric082A and the light Poly Haven's Studio Small 09, both
-  CC0.
+  CC0. The shelves themselves, the books, the lamps and the book in hand,
+  are a package of their own, Lamplit (github.com/KhalidAdan/lamplit), so
+  other apps can share them; `Ribbon/Bookcase/` is Ribbon's side: its books,
+  its colours and faces, and what choosing a book does.
 - **Comics** (docs/COMICS.md, section 7): a comic
   on the server is on the shelf with its pages counted, and opens in a reader
   of its own (`Ribbon/Comic/`). A page fills the screen; a swipe or a touch on
