@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ReadAlong } from "@ribbon/core/reading/readalong";
 import { localIdOf } from "@ribbon/core/server-books";
 import type { RibbonServer } from "../src/app.ts";
-import { builtTool } from "../src/config.ts";
+import { builtTool, readConfig } from "../src/config.ts";
 import type { ListedBook } from "../src/library/books.ts";
 import { epub, importAs, mp3, serverWithAdmin } from "./fixture.ts";
 
@@ -153,5 +153,35 @@ describe("reading on a device that keeps no log", () => {
     expect(typeof today.todayMs).toBe("number");
     expect((await put({ minutes: -5 })).statusCode).toBe(400);
     expect((await server.app.inject({ method: "GET", url: "/api/goal" })).statusCode).toBe(401);
+  });
+
+  it("keeps the person's Still here?, the server's default until they choose, the one chosen later standing", async () => {
+    const put = (payload: object) => server.app.inject({ method: "PUT", url: "/api/still-here", payload, headers: { authorization: `Bearer ${token}` } });
+    expect((await get("/api/still-here")).json()).toEqual({ stillHere: { minutes: 45, chosenAt: null } });
+    expect((await put({ minutes: 90, chosenAt: "2026-12-08T10:00:00.000Z" })).json()).toEqual({ stillHere: { minutes: 90, chosenAt: "2026-12-08T10:00:00.000Z" } });
+    // Chosen earlier, on a device that hadn't heard, it doesn't undo it.
+    expect((await put({ minutes: 15, chosenAt: "2026-12-07T10:00:00.000Z" })).json()).toEqual({ stillHere: { minutes: 90, chosenAt: "2026-12-08T10:00:00.000Z" } });
+    expect((await put({ minutes: 0, chosenAt: "2026-12-08T11:00:00.000Z" })).json()).toEqual({ stillHere: { minutes: 0, chosenAt: "2026-12-08T11:00:00.000Z" } });
+    expect((await get("/api/still-here")).json()).toEqual({ stillHere: { minutes: 0, chosenAt: "2026-12-08T11:00:00.000Z" } });
+    expect((await put({ minutes: 1.5 })).statusCode).toBe(400);
+    expect((await put({ minutes: 45, chosenAt: "never" })).statusCode).toBe(400);
+    expect((await server.app.inject({ method: "GET", url: "/api/still-here" })).statusCode).toBe(401);
+  });
+});
+
+describe("the server's own Still here?", () => {
+  it("is RIBBON_STILL_HERE_MINUTES, 0 for never, and 45 when it says nothing a person could mean", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ribbon-config-"));
+    try {
+      const minutes = (value?: string) => readConfig({ RIBBON_DATA: dir, RIBBON_SECRET: "a secret", ...(value === undefined ? {} : { RIBBON_STILL_HERE_MINUTES: value }) }).stillHereMinutes;
+      expect(minutes()).toBe(45);
+      expect(minutes("90")).toBe(90);
+      expect(minutes("0")).toBe(0);
+      expect(minutes("")).toBe(45);
+      expect(minutes("soon")).toBe(45);
+      expect(minutes("-5")).toBe(45);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

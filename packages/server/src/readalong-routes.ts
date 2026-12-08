@@ -18,7 +18,7 @@ import { pageAt, pageLocator, pageProgress } from "@ribbon/core/comic/session";
 import type { Bookmark, Highlight } from "@ribbon/core/types";
 import { signedIn, type Auth } from "./auth.ts";
 import type { Events } from "./events.ts";
-import type { Goals } from "./goals.ts";
+import type { Goals, StillHereChoices } from "./goals.ts";
 import { sendRevalidated, storedBook } from "./library/api.ts";
 import type { BookIndex, ListedBook, StoredBook } from "./library/books.ts";
 import type { Mp3Frames } from "./library/frames.ts";
@@ -101,6 +101,10 @@ export interface BookPlace {
  *   standing (packages/core/src/goal.ts); and today against it, on the
  *   device's own days: the time so far, whether it's met, and the days in a
  *   row it was.
+ * - `GET /api/still-here` and `PUT /api/still-here`: the person's Still
+ *   here?, the minutes a book plays on with nobody there before it pauses,
+ *   the same on every device, the one chosen later standing; the server's
+ *   own default for someone who never chose (packages/core/src/still-here.ts).
  * - `GET /api/books/:id/listens`: every listen-through of the book, oldest
  *   first, each with how it ended and the time spent in it, as the desktop's
  *   book page lists them (packages/desktop/src/ui/ReadHistory.tsx).
@@ -120,7 +124,7 @@ export interface BookPlace {
  *   Never cached, and never in the library answer, which stays the same
  *   while people listen.
  */
-export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books: BookIndex; places: Places; goals: Goals; events: Events; readAlongs: ReadAlongs; search: SearchIndex; frames: Mp3Frames; dataDir: string }): void {
+export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books: BookIndex; places: Places; goals: Goals; stillHere: StillHereChoices; events: Events; readAlongs: ReadAlongs; search: SearchIndex; frames: Mp3Frames; dataDir: string }): void {
   /** Time spent with books, listening and reading, from a person's log: what the Stats and the goal count. */
   const spentBy = (personId: string) => parseLog(deps.places.export(personId)).records.filter((r): r is SessionRecord | ReadingRecord => r.k === "session" || r.k === "reading");
 
@@ -492,6 +496,24 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
       return reply.code(400).send({ error: "Send the minutes a day (0 is off), and when it was chosen (chosenAt), if not now." });
     }
     return { goal: deps.goals.choose(me.id, { minutes: minutes as number, chosenAt: new Date(at).toISOString() }) };
+  });
+
+  app.get("/api/still-here", async (request, reply) => {
+    const me = await signedIn(deps.auth, request);
+    if (!me) return reply.code(401).send({ error: "Sign in first." });
+    reply.header("cache-control", "no-store");
+    return { stillHere: deps.stillHere.of(me.id) };
+  });
+
+  app.put<{ Body: { minutes?: unknown; chosenAt?: unknown } }>("/api/still-here", async (request, reply) => {
+    const me = await signedIn(deps.auth, request);
+    if (!me) return reply.code(401).send({ error: "Sign in first." });
+    const { minutes, chosenAt } = request.body ?? {};
+    const at = typeof chosenAt === "string" ? Date.parse(chosenAt) : Date.now();
+    if (!Number.isInteger(minutes) || (minutes as number) < 0 || (minutes as number) > 24 * 60 || Number.isNaN(at)) {
+      return reply.code(400).send({ error: "Send the minutes (0 is never), and when they were chosen (chosenAt), if not now." });
+    }
+    return { stillHere: deps.stillHere.choose(me.id, { minutes: minutes as number, chosenAt: new Date(at).toISOString() }) };
   });
 
   app.get<{ Querystring: { tz?: string } }>("/api/stats", async (request, reply) => {

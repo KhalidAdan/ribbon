@@ -68,8 +68,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
 block2 = "0.6"
 
+# And how long since anyone touched the computer, for Still here? (idle.rs): the last input's time against the clock's.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Power", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse"] }
 
 # Updating itself from Ribbon's GitHub releases (src/app/updates.ts), on Windows and the Mac only: a phone
 # updates from its store. The same TLS as reqwest above, the system's, rather than a second one.

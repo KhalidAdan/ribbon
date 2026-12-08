@@ -30,6 +30,7 @@ import { MoveToServer, SpaceShort } from "./Servers";
 import { MoveHome } from "./MoveHome";
 import { StatsPane } from "./StatsPane";
 import { TheEnd } from "./TheEnd";
+import { StillHereAsk } from "./StillHere";
 import { Notices } from "./Notices";
 import { ReadingView } from "../reader/ReadingView";
 import { ComicView } from "../comic/ComicView";
@@ -163,6 +164,7 @@ function Ready() {
         <PlayerPane />
       </PlayerSheet>
       <TheEnd />
+      <StillHereAsk />
     </>
   ) : (
     <main className="flex h-full flex-col">
@@ -173,6 +175,7 @@ function Ready() {
       <MoveToServer />
       <MoveHome />
       <TheEnd />
+      <StillHereAsk />
       <TopBar crumbs={crumbs} />
       <Tabs
         current={place}

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { groupProblems } from "@ribbon/core/problems";
 import { isHandMade } from "@ribbon/core/series";
 import { GOAL_CHOICES } from "@ribbon/core/goal";
+import { STILL_HERE_CHOICES } from "@ribbon/core/still-here";
+import { stillHereWords } from "./StillHere";
 import { useAppState, useController } from "./store";
 import { Button, IconButton } from "./Button";
 import { EmptyState, Group, Menu, Row, SectionHeader, Toggle } from "./kit";
@@ -36,6 +38,7 @@ export function SettingsPane() {
     speech: s.speech,
     history: s.history,
     goal: s.goal,
+    stillHere: s.stillHere,
     perfLog: s.perfLog,
     canAddFolders: s.canAddFolders,
     transcribing: s.transcribingForServer,
@@ -306,6 +309,38 @@ export function SettingsPane() {
               />
             </Group>
           )}
+        </section>
+
+        <section aria-labelledby="settings-listening" className="flex flex-col gap-4">
+          <SectionHeader id="settings-listening" title="Listening" description="For falling asleep to a book." />
+          <Group footer="On a computer, nobody there is nobody touching it: no key, no click, no move of the mouse, anywhere; its screen is asleep or locked by then. Coming back, it offers to go back to where you last were. With a server, it’s the same on every device, and the server’s choice until you make your own. A phone counts with its screen locked, and a TV with nothing pressed.">
+            <Row
+              title="Still here?"
+              description={state.stillHere.minutes > 0 ? `A book that plays on for ${stillHereWords(state.stillHere.minutes)} with nobody there pauses, and asks when you’re back.` : "Never: a book plays on until it ends, or the sleep timer stops it."}
+              aside={
+                <span className="inline-grid grid-cols-[1fr_--spacing(7)]">
+                  <select
+                    id="still-here"
+                    name="still-here"
+                    aria-label="Still here?"
+                    value={state.stillHere.minutes}
+                    onChange={(e) => void c.setStillHere(Number(e.target.value))}
+                    className="col-span-full row-start-1 appearance-none rounded-md bg-raised py-1 pr-7 pl-2.5 text-base/6 text-ink ring-1 ring-line focus-ring sm:text-[0.8125rem]/[1.125rem]"
+                  >
+                    {/* A server's own choice may be one of none of these: it's offered too. */}
+                    {[...new Set([...STILL_HERE_CHOICES, state.stillHere.minutes])].sort((a, b) => a - b).map((m) => (
+                      <option key={m} value={m}>
+                        {m === 0 ? "Never" : m % 60 === 0 ? `${m / 60} hr` : m === 90 ? "1½ hr" : `${m} min`}
+                      </option>
+                    ))}
+                  </select>
+                  <svg viewBox="0 0 8 5" width="8" height="5" fill="none" className="pointer-events-none col-start-2 row-start-1 place-self-center stroke-ink-3" aria-hidden="true">
+                    <path d="M.5.5 4 4 7.5.5" />
+                  </svg>
+                </span>
+              }
+            />
+          </Group>
         </section>
 
         <section aria-labelledby="settings-history" className="flex flex-col gap-4">

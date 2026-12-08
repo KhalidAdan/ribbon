@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { STILL_HERE_MINUTES } from "@ribbon/core/still-here";
 
 /** How the server runs: where it keeps everything, where it listens, and the address people reach it by. */
 export interface ServerConfig {
@@ -48,6 +49,11 @@ export interface ServerConfig {
    * or `;` on Windows). None by default: a folder is found only at the path it was picked at.
    */
   folders?: string[];
+  /**
+   * Still here? for someone who never chose their own (packages/core/src/still-here.ts): the minutes a book plays on
+   * with nobody there before it pauses, 0 for never. RIBBON_STILL_HERE_MINUTES; 45 unless given.
+   */
+  stillHereMinutes?: number;
 }
 
 /** How people prove who they are: to the server itself, or to a Pocket ID instance it's a client of. */
@@ -75,6 +81,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     descriptions: env.RIBBON_DESCRIPTIONS === "audible" ? { store: env.RIBBON_AUDIBLE_STORE || "us" } : null,
     comicVine: env.RIBBON_COMICVINE_KEY?.trim() ? { key: env.RIBBON_COMICVINE_KEY.trim() } : null,
     folders: (env.RIBBON_FOLDERS ?? "").split(path.delimiter).filter(Boolean).map((folder) => path.resolve(folder)),
+    stillHereMinutes: minutesFrom(env.RIBBON_STILL_HERE_MINUTES, STILL_HERE_MINUTES),
   };
 }
 
@@ -108,4 +115,10 @@ function keptSecret(dataDir: string): string {
   const secret = randomBytes(32).toString("base64url");
   writeFileSync(file, `${secret}\n`, { mode: 0o600 });
   return secret;
+}
+
+/** Whole minutes from the environment, or the default when it says none, or nothing a person could mean. */
+function minutesFrom(value: string | undefined, otherwise: number): number {
+  const n = Number(value?.trim() || NaN);
+  return Number.isInteger(n) && n >= 0 && n <= 24 * 60 ? n : otherwise;
 }

@@ -19,9 +19,9 @@ import UIKit
 /// one's older place would tell that as the newest (`lookAgain`), as the
 /// desktop moves a paused book to a newer place (`takeSharePositions`).
 /// Crossing into a new chapter, where the book is on screen, the narration
-/// waits a moment while the chapter's card shows. Played on for forty
-/// minutes with nothing pressed, it asks whether you're still listening
-/// (Dozing).
+/// waits a moment while the chapter's card shows. Played on for the
+/// person's Still here? minutes with nothing pressed, or the phone locked,
+/// it asks whether you're still listening (Dozing).
 ///
 /// Whether it plays is one status, changed in one place (`on`), by a table
 /// that answers every event in every status (`next`); the player follows
@@ -177,6 +177,8 @@ final class Listening {
     /// Whether the app is in front, where its presses can be seen: behind the home screen, nobody is asked if
     /// they're still listening, since their presses go to other apps.
     @ObservationIgnored var inFront: () -> Bool = { true }
+    /// Whether the screen is locked: out of sight, but the person may be asleep, so Still here? counts (Dozing).
+    @ObservationIgnored var screenLocked: () -> Bool = { false }
     /// Whether this person keeps their stretches of listening as sessions (docs/POSITION-FORMAT.md, section 3.3).
     @ObservationIgnored var keepsSessions = true
     /// The book's sentences, once the reader or the doze has needed them: resuming starts at one, and dozing off
@@ -618,10 +620,11 @@ final class Listening {
         onStop?()
     }
 
-    /// Forty minutes with nothing pressed: ask, quietly, and a minute later stop at the end of the sentence. Nothing is
-    /// asked once it has stopped, as the sleep timer stops it on this moment.
+    /// The person's Still here? minutes with nothing pressed: ask, quietly, and a minute later stop at the end of the
+    /// sentence. Nothing is asked once it has stopped, as the sleep timer stops it on this moment, nor while another
+    /// app is in front with the screen on: someone is using the phone. Locked, it counts.
     private func dozeIfDue(_ ms: Int) {
-        dozing.heard(ms, quiet: sleep != nil || !inFront() || status != .playing)
+        dozing.heard(ms, quiet: sleep != nil || (!inFront() && !screenLocked()) || status != .playing)
         guard dozing.asked != nil else { return }
         learnSentences()
         guard dozing.due else { return }
@@ -691,7 +694,7 @@ final class Listening {
         case .dozed:
             let at = positionMs
             stopPlaying(onItsOwn: true)
-            dozing.dozed(stoppedAt: at)
+            dozing.dozed(stoppedAt: at, away: !inFront())
             onStop?()
         case .chapter(let index):
             carded = index

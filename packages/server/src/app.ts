@@ -29,7 +29,8 @@ import { ReadAlongs } from "./library/readalong.ts";
 import { SearchIndex } from "./library/search.ts";
 import { LibrarySeries } from "./library/series.ts";
 import { Mp3Frames } from "./library/frames.ts";
-import { Goals } from "./goals.ts";
+import { Goals, StillHereChoices } from "./goals.ts";
+import { STILL_HERE_MINUTES } from "@ribbon/core/still-here";
 import { Places } from "./places.ts";
 import { placesRoutes } from "./places-routes.ts";
 import { ComicPanels } from "./library/panels.ts";
@@ -184,7 +185,7 @@ export async function buildServer(config: ServerConfig, opts: { logger?: boolean
   libraryRoutes(app, { auth, jobs, books, places, series, events, frames, readAlongs, search, catalog, comicVine, panels, dataDir: config.dataDir, folders: config.folders ?? [] });
   await libraryApi(app, { auth, books, series, dataDir: config.dataDir, frames, readAlongs, comicVine: comicVine !== null });
   placesRoutes(app, { auth, places, events });
-  readAlongRoutes(app, { auth, books, places, goals: new Goals(db), events, readAlongs, search, frames, dataDir: config.dataDir });
+  readAlongRoutes(app, { auth, books, places, goals: new Goals(db), stillHere: new StillHereChoices(db, config.stillHereMinutes ?? STILL_HERE_MINUTES), events, readAlongs, search, frames, dataDir: config.dataDir });
 
   panelsRoutes(app, { auth, books, panels, dataDir: config.dataDir });
   mcpRoutes(app, { auth, books, panels, series, events, comicVine, dataDir: config.dataDir });

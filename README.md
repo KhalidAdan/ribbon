@@ -98,7 +98,10 @@ behaviours, and Ribbon tries to get each of them right.
   recording and a loud one play alike.
 - **Speed kept for each book**, pauses trimmed if you like, and MP3s that
   start at the exact moment asked for.
-- **A sleep timer** that fades out, and can wait for the chapter's end.
+- **A sleep timer** that fades out, and can wait for the chapter's end. And
+  **Still here?**: fall asleep without one, and after 45 minutes with nobody
+  there (a phone locked, a computer untouched) the book pauses, and offers
+  to go back to where you dozed off. Your own minutes, or never, in Settings.
 - **Chapters** read from the files, named from the book's own contents, and
   yours to correct. **Bookmarks** with a clip of what was said, and
   **highlights** in the text.

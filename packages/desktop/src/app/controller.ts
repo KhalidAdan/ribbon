@@ -23,6 +23,7 @@ import { DEFAULT_VIEW, parseView, type LibraryFilter, type LibraryView, type Sor
 import { claimsFor, mergeById, textClaimsFor, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
 import { finishedByRead, openRead } from "@ribbon/core/stats";
 import { goalToday, GoalWatch, newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
+import { STILL_HERE_MINUTES, stillHereStands, StillHereWatch, type StillHere } from "@ribbon/core/still-here";
 import { chaptersUrl, parseChapters, type LookedUp, type Region } from "@ribbon/core/audnexus";
 import { JobQueue, type JobStatus } from "./jobs";
 import { installMediaSession, updateMediaMetadata, updateMediaPlayback } from "./media-session";
@@ -113,6 +114,8 @@ const READING_LINGER_MS = 60_000;
 const STRETCH_MIN_MS = 30_000;
 /** How often today is checked against the daily goal. */
 const GOAL_CHECK_MS = 15_000;
+/** How often a book playing is checked for nobody being there (Still here?). */
+const STILL_HERE_CHECK_MS = 20_000;
 
 /** The transcript is kept beside the book at most this often while it grows, and when it is done. */
 const ALIGNED_WRITE_MS = 30_000;
@@ -388,6 +391,13 @@ export interface AppState {
   goal: DailyGoal;
   /** The goal just met, while its note shows (ui/GoalMet.tsx): the minutes, and the days in a row. */
   goalMet: { minutes: number; streakDays: number } | null;
+  /**
+   * The person's Still here? (core/still-here.ts): the minutes a book plays on with nobody touching the computer
+   * before it pauses; this machine's, or a server's chosen later, or the server's default.
+   */
+  stillHere: StillHere;
+  /** Paused by Still here?, while it asks (ui/StillHere.tsx): the book, where it was when someone was last there, and after how long. */
+  stillHereAsked: { bookId: string; awakeMs: number | null; minutes: number } | null;
   /** Books whose chapter names came from Audible's data, by book id, with the ASIN. */
   namedChapters: Record<string, string>;
   /** The book open in the reader, over everything but the player bar (core/reading/session.ts). */
@@ -650,6 +660,9 @@ export class AppController {
   /** Whether to say the daily goal was met: once a day, when it's met here (core/goal.ts). */
   private goalWatch = new GoalWatch();
   private goalTimer: ReturnType<typeof setInterval> | null = null;
+  /** Whether anyone is there while a book plays (core/still-here.ts). */
+  private stillHereWatch = new StillHereWatch();
+  private stillHereTimer: ReturnType<typeof setInterval> | null = null;
   /** When a stretch of listening or reading here last ended and was kept: the goal it meets is this machine's to say. */
   private spentHereAt = 0;
   private lastWrite = 0;
@@ -731,6 +744,8 @@ export class AppController {
       theEnd: null,
       goal: NO_GOAL,
       goalMet: null,
+      stillHere: { minutes: STILL_HERE_MINUTES, chosenAt: null },
+      stillHereAsked: null,
       namedChapters: {},
       reading: null,
       readingSettings: parseReading(undefined),
@@ -962,6 +977,8 @@ export class AppController {
       const kept = this.appSettings.dailyGoal as Partial<DailyGoal> | undefined;
       if (kept && typeof kept.minutes === "number") this.set({ goal: { minutes: kept.minutes, chosenAt: typeof kept.chosenAt === "string" ? kept.chosenAt : null } });
       this.goalWatch = new GoalWatch(typeof this.appSettings.goalCelebrated === "number" ? this.appSettings.goalCelebrated : null);
+      const still = this.appSettings.stillHere as Partial<StillHere> | undefined;
+      if (still && typeof still.minutes === "number") this.set({ stillHere: { minutes: still.minutes, chosenAt: typeof still.chosenAt === "string" ? still.chosenAt : null } });
       if (typeof this.appSettings.deviceId === "string" && this.appSettings.deviceId) this.deviceId = this.appSettings.deviceId;
       else {
         this.appSettings = { ...this.appSettings, deviceId: this.deviceId };
@@ -971,6 +988,8 @@ export class AppController {
     this.goalTimer = setInterval(() => this.checkGoal(), GOAL_CHECK_MS);
     // Under Node (the tests, the tools) it never holds the process open.
     (this.goalTimer as { unref?: () => void }).unref?.();
+    this.stillHereTimer = setInterval(() => void this.checkStillHere(), STILL_HERE_CHECK_MS);
+    (this.stillHereTimer as { unref?: () => void }).unref?.();
     this.startUpdates();
     const asked = performance.now();
     void this.platform.uptimeMs?.().then((ms) => {
@@ -2013,6 +2032,7 @@ export class AppController {
       const books = await shelf.refresh();
       const series = await shelf.refreshSeries();
       if (alive()) await this.takeGoal(o);
+      if (alive()) await this.takeStillHere(o);
       if (books && alive()) this.publishBooks();
       if (books && alive()) await this.takeEdits(o);
       // A series' books are named by their ids here, which come with the list.
@@ -2412,6 +2432,11 @@ export class AppController {
       if (this.readingStretch?.bookId === player.bookId) void this.endReading();
     }
     if (this.listening && (!isPlaying(player.status) || player.bookId !== this.listening.bookId)) this.endListening(prev.positionMs);
+    // Still here? counts from the moment a book plays.
+    if (isPlaying(player.status) !== isPlaying(prev.status) || player.bookId !== prev.bookId) {
+      if (isPlaying(player.status)) this.stillHereWatch.started();
+      else this.stillHereWatch.stopped();
+    }
     // Stopped for any reason (the listener, the system, the end of a
     // preview, a file that failed): keep the place now.
     if (isPlaying(prev.status) && !isPlaying(player.status) && player.bookId === prev.bookId) {
@@ -4548,6 +4573,71 @@ export class AppController {
     this.set({ goalMet: null });
   }
 
+  // Still here? -----------------------------------------------------------
+
+  /** Choose Still here?'s minutes (0 is never): kept on this machine and on every server signed in to, where they're the person's. */
+  async setStillHere(minutes: number): Promise<void> {
+    const chosen = { minutes, chosenAt: new Date().toISOString() };
+    this.keepStillHere(chosen);
+    for (const o of this.openedInOrder()) {
+      await o.server?.client.chooseStillHere(chosen).catch((e: unknown) => log.warn("could not keep Still here? on the server:", o.source.name, describe(e)));
+    }
+  }
+
+  /** A server's Still here? and this machine's: the one chosen later stands, here and there; where neither was chosen, the server's default. */
+  private async takeStillHere(o: Opened): Promise<void> {
+    const client = o.server?.client;
+    const theirs = client && (await client.stillHere().catch(() => null));
+    if (!client || !theirs) return;
+    const stands = stillHereStands(this.state.stillHere, theirs);
+    if (stands === theirs) {
+      if (theirs.minutes !== this.state.stillHere.minutes || theirs.chosenAt !== this.state.stillHere.chosenAt) this.keepStillHere(theirs);
+    } else if (stands.chosenAt) {
+      await client.chooseStillHere(stands).catch((e: unknown) => log.warn("could not keep Still here? on the server:", o.source.name, describe(e)));
+    }
+  }
+
+  private keepStillHere(stillHere: StillHere): void {
+    this.appSettings = { ...this.appSettings, stillHere };
+    this.saveAppSettingsSoon();
+    this.set({ stillHere });
+  }
+
+  /**
+   * Still here?: a book that has played on for the person's minutes with
+   * nobody touching the computer, its screen asleep or locked by then,
+   * pauses, and asks when they're back (ui/StillHere.tsx). Nothing where
+   * the system can't say how long it's been.
+   */
+  private async checkStillHere(): Promise<void> {
+    const idle = this.platform.host.idleMs;
+    const minutes = this.state.stillHere.minutes;
+    if (!idle || minutes <= 0 || !isPlaying(this.state.player.status)) return;
+    const idleMs = await idle().catch(() => null);
+    const cur = this.state.current;
+    const engine = this.engine;
+    if (idleMs === null || !cur || !engine || !isPlaying(this.state.player.status)) return;
+    const awakeMs = this.stillHereWatch.see(idleMs, engine.positionMs(), this.state.player.speed, minutes);
+    if (awakeMs === null) return;
+    log.info(`nobody has touched the computer for ${Math.round(idleMs / 60_000)} minutes: ${cur.book.book.title} paused, and Still here? asks`);
+    this.pause();
+    this.set({ stillHereAsked: { bookId: cur.book.book.id, awakeMs, minutes } });
+  }
+
+  /** Still here?, answered: play on from where it paused, or from where it was when someone was last there. */
+  async answerStillHere(from: "paused" | "there"): Promise<void> {
+    const asked = this.state.stillHereAsked;
+    this.set({ stillHereAsked: null });
+    if (!asked || this.state.current?.book.book.id !== asked.bookId) return;
+    if (from === "there" && asked.awakeMs !== null) this.seek(asked.awakeMs);
+    await this.play();
+  }
+
+  /** Still here?, put away: the book stays paused. */
+  dismissStillHere(): void {
+    this.set({ stillHereAsked: null });
+  }
+
   /** Keep a record of listening sessions, or stop. Turning it off writes no more of them. */
   async setRecordSessions(on: boolean): Promise<void> {
     this.appSettings = { ...this.appSettings, recordSessions: on };
@@ -5377,6 +5467,7 @@ export class AppController {
 
   destroy(): void {
     if (this.goalTimer) clearInterval(this.goalTimer);
+    if (this.stillHereTimer) clearInterval(this.stillHereTimer);
     this.updater?.stop();
     for (const o of this.opened.values()) {
       void o.keeper.flush();
