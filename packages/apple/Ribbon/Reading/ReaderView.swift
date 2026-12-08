@@ -5,7 +5,9 @@ import SwiftUI
 /// amber for how far through it is (docs/DESIGN.md: amber is your place).
 /// The iPad, with no remote, has the way back beside the title, and what the
 /// remote does as buttons over the chapter: Listen from here, play and pause,
-/// Return to narrator, and keeping or leaving a bookmark; and the contents.
+/// Return to narrator, the chapter before and the next, and keeping or
+/// leaving a bookmark. The chapter's name opens the chapters, to listen from
+/// any of them, or a book's contents where it has no chapters to play.
 /// A book that is only its text has no narration to play: the time left is
 /// how far through it you've read.
 struct ReaderView: View {
@@ -13,6 +15,9 @@ struct ReaderView: View {
     let layout: BookLayout
     let onClose: () -> Void
     @Environment(\.narrow) private var narrow
+    #if os(iOS)
+    @State private var choosingChapter = false
+    #endif
 
     var body: some View {
         ZStack {
@@ -58,10 +63,9 @@ struct ReaderView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 ReaderButtons(session: session)
-                StatusLine(session: session)
+                StatusLine(session: session, onChapters: hasChapters ? { choosingChapter = true } : nil)
                     .padding(.top, 20)
                     .padding(.bottom, 10)
-                    .allowsHitTesting(false)
                 ProgressHairline(fraction: session.fraction)
                     .allowsHitTesting(false)
             }
@@ -69,6 +73,14 @@ struct ReaderView: View {
             .padding(.top, 4)
             .padding(.bottom, 12)
             .animation(.easeOut(duration: 0.2), value: banner?.title)
+            .sheet(isPresented: $choosingChapter) {
+                // The narration's chapters, to listen from; else the text's contents, to read from.
+                if let listening = session.listening, listening.chapters.count > 1 {
+                    ChapterSheet(listening: listening, choose: { session.listen(fromChapter: $0) }) { choosingChapter = false }
+                } else {
+                    ContentsSheet(session: session) { choosingChapter = false }
+                }
+            }
             #endif
         }
         #if os(iOS)
@@ -76,6 +88,13 @@ struct ReaderView: View {
         .persistentSystemOverlays(.hidden)
         #endif
     }
+
+    #if os(iOS)
+    /// Whether the chapter's name opens a list: the narration's chapters, or the text's contents.
+    private var hasChapters: Bool {
+        (session.listening?.chapters.count ?? 0) > 1 || !session.readAlong.contents.isEmpty
+    }
+    #endif
 
     /// What's happening to a bookmark, and what the remote does about it; or that the remote is where the person dozed
     /// off; or, as the book opens, that its read-along is by chapter.
@@ -106,16 +125,34 @@ struct ReaderView: View {
     }
 }
 
-/// The chapter you're in, and how long is left.
+/// The chapter you're in, and how long is left. On the iPad and the iPhone the chapter's name opens the chapters.
 private struct StatusLine: View {
     let session: ReadingSession
+    var onChapters: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(session.chapter ?? "").font(.ui(24)).foregroundStyle(Color.ink3).lineLimit(1)
+            if let onChapters {
+                Button(action: onChapters) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8.scaled) {
+                        Image(systemName: "list.bullet").font(.system(size: 20.scaled, weight: .semibold))
+                        Text(session.chapter ?? "Chapters").lineLimit(1)
+                    }
+                    .font(.ui(24)).foregroundStyle(Color.ink2)
+                    // A finger's height to aim at, though the line is a short one.
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -12)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Chapters")
+                .accessibilityValue(session.chapter ?? "")
+            } else {
+                Text(session.chapter ?? "").font(.ui(24)).foregroundStyle(Color.ink3).lineLimit(1)
+            }
             Spacer()
             // On one line, however narrow: the chapter gives way.
-            Text(status).font(.ui(24)).foregroundStyle(Color.ink3).monospacedDigit().fixedSize()
+            Text(status).font(.ui(24)).foregroundStyle(Color.ink3).monospacedDigit().fixedSize().allowsHitTesting(false)
         }
     }
 
@@ -129,7 +166,8 @@ private struct StatusLine: View {
 
 /// What the remote's buttons do, under the iPad's column: Listen from here and Return to narrator either side of
 /// play, as they sit either side of your sentence on the TV, when you're away from the narrator; following it, the
-/// left one listens from the start of the sentence being read, and again a sentence further back, and at the far
+/// chapter before and the next either side of play, as the player has them, Again between the chapter before and
+/// play, which listens from the start of the sentence being read and again a sentence further back, and at the far
 /// right, Aa sets the words bigger or smaller. While a bookmark is made or offered for deleting, its own two
 /// buttons instead. A phone's buttons say less.
 private struct ReaderButtons: View {
@@ -141,7 +179,6 @@ private struct ReaderButtons: View {
     /// sheet. Inside the popover it's compact too, so it's asked here.
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var choosingText = false
-    @State private var choosingChapter = false
     #endif
 
     var body: some View {
@@ -160,15 +197,24 @@ private struct ReaderButtons: View {
                 Spacer()
             } else {
                 let away = !session.following
-                HStack {
+                // The narration's chapters, a step at a time, where it has more than one.
+                let chapters = (session.listening?.chapters.count ?? 0) > 1
+                HStack(spacing: narrow ? 8 : 16) {
                     Spacer(minLength: 0)
                     if away {
                         Button { session.left() } label: { Label(narrow ? "From here" : "Listen from here", systemImage: "chevron.left").font(.ui(narrow ? 22 : 26, weight: 500)) }
                             .buttonStyle(RibbonButtonStyle())
-                    } else if session.readAlong.readsAlong {
-                        Button { session.left() } label: { Image(systemName: "gobackward") }
-                            .buttonStyle(RoundButtonStyle(size: 80))
-                            .accessibilityLabel("Again, from the start of this sentence")
+                    } else {
+                        if chapters {
+                            Button { session.chapter(by: -1) } label: { Image(systemName: "backward.end.fill") }
+                                .buttonStyle(RoundButtonStyle(size: 68))
+                                .accessibilityLabel("Previous chapter")
+                        }
+                        if session.readAlong.readsAlong {
+                            Button { session.left() } label: { Image(systemName: "gobackward") }
+                                .buttonStyle(RoundButtonStyle(size: 80))
+                                .accessibilityLabel("Again, from the start of this sentence")
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -187,16 +233,15 @@ private struct ReaderButtons: View {
                             .font(.ui(narrow ? 22 : 26, weight: 500))
                         }
                         .buttonStyle(RibbonButtonStyle())
+                    } else if chapters {
+                        Button { session.chapter(by: 1) } label: { Image(systemName: "forward.end.fill") }
+                            .buttonStyle(RoundButtonStyle(size: 68))
+                            .accessibilityLabel("Next chapter")
                     }
                     Spacer(minLength: 0)
                     #if os(iOS)
                     // Out of the way at the far side; Return to narrator has the room while you're away.
                     if !away {
-                        if !session.readAlong.contents.isEmpty {
-                            Button { choosingChapter = true } label: { Image(systemName: "list.bullet") }
-                                .buttonStyle(RoundButtonStyle(size: 68))
-                                .accessibilityLabel("Contents")
-                        }
                         Button { choosingText = true } label: { Text("Aa").font(.ui(24, weight: 500)) }
                             .buttonStyle(RoundButtonStyle(size: 68))
                             .accessibilityLabel("Text size")
@@ -208,7 +253,6 @@ private struct ReaderButtons: View {
         }
         .animation(.easeOut(duration: 0.15), value: session.following)
         #if os(iOS)
-        .sheet(isPresented: $choosingChapter) { ContentsSheet(session: session) { choosingChapter = false } }
         // On an iPad, a popover from Aa, the column left in view; on a phone, a low sheet, so the words above it can
         // be seen changing, and can still be scrolled.
         .popover(isPresented: $choosingText, attachmentAnchor: .point(.trailing), arrowEdge: .bottom) {

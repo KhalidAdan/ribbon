@@ -209,6 +209,33 @@ final class ReadingSession {
         moveCursor(to: sentence)
     }
 
+    /// The chapter before, or the start of this one when it's been playing a while; or the next. The narration goes
+    /// there as the player's buttons take it, playing on or staying paused, and the page goes with it.
+    func chapter(by step: Int) {
+        guard let listening else { return }
+        followTheNarration()
+        listening.chapter(by: step)
+    }
+
+    /// A chapter of the narration chosen from the list: it plays from the chapter's start, as the player's list plays
+    /// it, and the page goes with it.
+    func listen(fromChapter index: Int) {
+        guard let listening, listening.chapters.indices.contains(index) else { return }
+        followTheNarration()
+        listening.play(from: listening.chapters[index].startMs)
+    }
+
+    /// The page goes where the narration is sent next: whatever the remote was on, read to or offered from dozing off,
+    /// gives way, and the time since is listening again.
+    private func followTheNarration() {
+        atDozed = false
+        forgetReading()
+        endStretch()
+        listenedFrom = nil
+        following = true
+        calm()
+    }
+
     /// Menu: a bookmark being made or deleted is left alone; else back to the narrator when the remote has wandered off,
     /// else out of the book. True when it stays in the book.
     func back() -> Bool {
