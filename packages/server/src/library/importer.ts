@@ -13,7 +13,7 @@ import { FolderPlaces } from "./folder-places.ts";
 import { analyzeStored } from "./prepare.ts";
 import { carriedAnalysis, carryRecords, findRecords } from "./records.ts";
 import { audioFingerprint, fileFingerprint } from "./fingerprint.ts";
-import { COMIC_FILE, PDF_FILE, cbrIntoBook, checkCbr, comicPath, isCbr, listPages, listPdfPages, pageToFile, pdfPageToFile } from "./comic.ts";
+import { COMIC_FILE, DRAWING, PDF_FILE, cbrIntoBook, checkCbr, comicPath, isCbr, listPages, listPdfPages, pageToFile, pdfPageToFile } from "./comic.ts";
 import { isPdfFile } from "@ribbon/core/comic/pages";
 import { neverWrites } from "./never-writes.ts";
 
@@ -152,6 +152,8 @@ async function importBook(ctx: ImportContext, host: Host, root: string, scanned:
       cover,
       ...(ebookBytes !== undefined ? { ebookBytes } : {}),
       ...(pages ? { pages } : {}),
+      // A PDF's cover was drawn the way its pages are drawn now, and so will its pages be.
+      ...(pdf ? { drawn: DRAWING } : {}),
     };
     // What Ribbon already worked out about the book comes in with it, so no device works it out again.
     const found = await findRecords(root, scanned);

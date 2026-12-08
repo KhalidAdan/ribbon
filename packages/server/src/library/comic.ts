@@ -136,6 +136,15 @@ export const PDF_FILE = "book.pdf";
 /** The widths a PDF's page is drawn at: enough for a tablet, and for a large screen at twice its size. */
 export const PDF_PAGE_WIDTHS = [1200, 2400] as const;
 
+/**
+ * The way a PDF's pages are drawn here, kept in its record (`StoredBook.drawn`). A PDF whose kept pictures were drawn
+ * another way has them drawn again, once, at start (book-folder.ts, `drawPdfsAgain`).
+ *
+ * 1: with pdf.js's decoders at hand (host-node's pdf.ts). Before it, every picture a PDF kept as JPEG 2000 or JBIG2
+ * was left out of its pages and its cover.
+ */
+export const DRAWING = 1;
+
 /** A PDF's pages, by the name PDFs give one ("page=14"), each with its size in points. Throws, in a sentence, for a file that can't be opened. */
 export async function listPdfPages(file: string): Promise<ComicPage[]> {
   const pdf = await openPdf(file).catch(() => {

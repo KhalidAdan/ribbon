@@ -151,21 +151,44 @@ export interface MadePdf {
   /** A page's size in points. */
   width?: number;
   height?: number;
+  /**
+   * Pages with a photo across their top, counted from 0: a blue picture
+   * (`MADE_PHOTO_BLUE`) kept as JPEG 2000, the way magazines keep their
+   * photos. pdf.js draws one only with its JPEG 2000 decoder at hand.
+   */
+  photos?: number[];
 }
+
+/** The colour of a made PDF's photo, as it is drawn: red, green and blue. */
+export const MADE_PHOTO_BLUE = [20, 80, 220] as const;
+
+/**
+ * The photo, 8 by 8 pixels of `MADE_PHOTO_BLUE`, as a bare JPEG 2000
+ * codestream: what a PDF holds of a picture it keeps that way. Made once
+ * with the Mac's `sips -s format jp2` and taken out of the file's boxes.
+ */
+const PHOTO_JPEG_2000 = Buffer.from(
+  "/0//UQAvAAAAAAAIAAAACAAAAAAAAAAAAAAACAAAAAgAAAAAAAAAAAADBwEBBwEBBwEB/1IADAAAAAEBBQQEAAD/XAAjIncedup26na8bwBvAG7iZ0xnTGdkUANQA1BFV9JX0ldh/2QAEQABS2FrYWR1LXY1LjIuMf+QAAoAAAAAACwAAf+Tx9gECHbPyAgC7MfYBAWggICAgICAgICAgICAgICA/9k=",
+  "base64",
+);
 
 /**
  * Write a PDF at `file`, by hand: a catalog, its pages, and for each page
  * a few filled rectangles (its ground, and its number in the bars a made
- * comic's pages have). No fonts and no pictures, so any reader draws it.
+ * comic's pages have). No fonts, so any reader draws it; no pictures but
+ * the photos asked for.
  */
 export async function makePdf(file: string, pdf: MadePdf): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const width = pdf.width ?? 200;
   const height = pdf.height ?? 300;
   const wide = new Set(pdf.wide ?? []);
+  const photos = new Set(pdf.photos ?? []);
   const objects: string[] = [];
   const add = (body: string) => objects.push(body);
   const pageIds = Array.from({ length: pdf.pages }, (_, i) => 3 + i * 2);
+  // The photo is kept once, after the pages, and every page with one shows it.
+  const photoId = 3 + pdf.pages * 2;
   add("<< /Type /Catalog /Pages 2 0 R >>");
   add(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pdf.pages} >>`);
   for (let i = 0; i < pdf.pages; i++) {
@@ -194,10 +217,15 @@ export async function makePdf(file: string, pdf: MadePdf): Promise<void> {
       if (s[6]) rect(x, y, dw, bar);
       x += dw + gap;
     }
+    // The photo across the top fifth, clear of the number: stretched from its 8 pixels to the box it is drawn in.
+    if (photos.has(i)) bars.push(`q ${Math.round(w * 0.8)} 0 0 ${Math.round(h * 0.2)} ${Math.round(w * 0.1)} ${Math.round(h * 0.75)} cm /Photo Do Q`);
     const content = bars.join("\n");
-    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${pageIds[i]! + 1} 0 R /Resources << >> >>`);
+    const resources = photos.has(i) ? `<< /XObject << /Photo ${photoId} 0 R >> >>` : "<< >>";
+    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Contents ${pageIds[i]! + 1} 0 R /Resources ${resources} >>`);
     add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
   }
+  // A JPEG 2000 picture says its own size and colours; the PDF says only how to read it. Written byte for byte, as the file is.
+  if (photos.size > 0) add(`<< /Type /XObject /Subtype /Image /Width 8 /Height 8 /Filter /JPXDecode /Length ${PHOTO_JPEG_2000.length} >>\nstream\n${PHOTO_JPEG_2000.toString("latin1")}\nendstream`);
   // The file: each object, then the table saying where each begins.
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];

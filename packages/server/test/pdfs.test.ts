@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { makeComic, makePdf } from "@ribbon/host-node/make-comic";
+import { MADE_PHOTO_BLUE, makeComic, makePdf } from "@ribbon/host-node/make-comic";
+import { nodeHost } from "@ribbon/host-node/node";
 import { localIdOf, remoteBook } from "@ribbon/core/server-books";
 import { imageSize } from "@ribbon/core/comic/size";
 import { parseLog } from "@ribbon/core/poslog";
-import type { RibbonServer } from "../src/app.ts";
+import { buildServer, type RibbonServer } from "../src/app.ts";
+import { drawPdfsAgain } from "../src/library/book-folder.ts";
+import { DRAWING } from "../src/library/comic.ts";
+import { makeCovers } from "../src/library/covers.ts";
 import type { ListedBook, StoredBook } from "../src/library/books.ts";
 import { importAs, mp3, serverWithAdmin } from "./fixture.ts";
 
@@ -34,7 +38,8 @@ describe("PDFs on the server", () => {
     mp3(path.join(shelf, "Red Book", "01.mp3"), { title: "One", album: "Red Book", artist: "Ada Quill" });
     // Beside an audiobook's files, a PDF is its booklet, and not a book.
     await makePdf(path.join(shelf, "Red Book", "Booklet.pdf"), { pages: 2 });
-    await makePdf(path.join(shelf, "Old Tales", "Old Tales 014 (1954).pdf"), { pages: 7, wide: [3] });
+    // Its first and fifth pages have a photo kept as JPEG 2000, as White Dwarf's are.
+    await makePdf(path.join(shelf, "Old Tales", "Old Tales 014 (1954).pdf"), { pages: 7, wide: [3], photos: [0, 4] });
     await makeComic(path.join(shelf, "Old Tales", "Old Tales 015 (1954).cbz"), { pages: 3 });
     const made = await serverWithAdmin(dir);
     server = made.server;
@@ -91,6 +96,18 @@ describe("PDFs on the server", () => {
     for (const bad of ["0", "8", "x"]) expect((await get(`/api/books/${pdf.id}/pages/${bad}`)).statusCode, bad).toBe(404);
   });
 
+  it("draws the photos a magazine keeps as JPEG 2000, on its pages and on its cover", async () => {
+    const pdf = titled("Old Tales #14");
+    // The photo is across the top of the page; the page's own ground is anything but blue.
+    const page = await get(`/api/books/${pdf.id}/pages/5?width=1200`);
+    expect(fromPhoto(await colourAt(page.rawPayload, 0.5, 0.15))).toBeLessThan(PHOTO);
+    expect(fromPhoto(await colourAt(page.rawPayload, 0.5, 0.95))).toBeGreaterThan(PHOTO);
+    // A page with no photo has none.
+    expect(fromPhoto(await colourAt((await get(`/api/books/${pdf.id}/pages/2?width=1200`)).rawPayload, 0.5, 0.15))).toBeGreaterThan(PHOTO);
+    // The cover is the first page, drawn when the book was added.
+    expect(fromPhoto(await colourAt((await get(`/covers/${pdf.cover!.hash}-400.jpg`)).rawPayload, 0.5, 0.15))).toBeLessThan(PHOTO);
+  });
+
   it("draws one page once when two devices ask at the same moment", async () => {
     const pdf = titled("Old Tales #14");
     const [a, b] = await Promise.all([get(`/api/books/${pdf.id}/pages/6?width=1200`), get(`/api/books/${pdf.id}/pages/6?width=1200`)]);
@@ -114,4 +131,58 @@ describe("PDFs on the server", () => {
     // A comic's id is what it was before PDFs.
     expect(remoteBook(titled("Old Tales #15")).book.comic).toBe(`${titled("Old Tales #15").id}/book.cbz`);
   });
+
+  it("draws a PDF's pictures again, once, at start, when they were drawn without its photos", async () => {
+    const pdf = titled("Old Tales #14");
+    const folder = path.join(dir, "data", "books", pdf.id);
+    // As a server before it had pdf.js's decoders left it: a cover and a kept page with no photo, and no word of how they were drawn.
+    const photoless = (await get(`/api/books/${pdf.id}/pages/2?width=1200`)).rawPayload;
+    writeFileSync(path.join(folder, "covers", "photoless.jpg"), photoless);
+    const old = (await makeCovers(nodeHost(), { image: path.join(folder, "covers", "photoless.jpg") }, path.join(folder, "covers")))!;
+    rmSync(path.join(folder, "covers", "photoless.jpg"));
+    server.books.listOwnCover(pdf.id, old);
+    const record = JSON.parse(readFileSync(path.join(folder, "book.json"), "utf8")) as StoredBook;
+    writeFileSync(path.join(folder, "book.json"), JSON.stringify({ ...record, cover: old, book: { ...record.book, cover: `covers/${old.hash}` }, drawn: undefined }));
+    writeFileSync(path.join(folder, "pages", "5-1200.jpg"), photoless);
+
+    const again = await buildServer({ dataDir: path.join(dir, "data"), host: "127.0.0.1", port: 0, url: "https://ribbon.example", secret: "a test secret of thirty-two chars!!" });
+    try {
+      const ask = (url: string) => again.app.inject({ method: "GET", url, headers: { authorization: `Bearer ${token}` } });
+      // Its cover is its first page drawn again, with its photo, and the one without is gone.
+      const cover = again.books.get(pdf.id)!.cover!;
+      expect(cover.hash).not.toBe(old.hash);
+      expect(fromPhoto(await colourAt((await ask(`/covers/${cover.hash}-400.jpg`)).rawPayload, 0.5, 0.15))).toBeLessThan(PHOTO);
+      expect((await ask(`/covers/${old.hash}-400.jpg`)).statusCode).toBe(404);
+      expect(existsSync(path.join(folder, "covers", `${old.hash}-400.jpg`))).toBe(false);
+      const stored = (await ask(`/api/books/${pdf.id}`)).json() as StoredBook;
+      expect(stored).toMatchObject({ cover: { hash: cover.hash }, book: { cover: `covers/${cover.hash}` } });
+      // The pages kept from before are gone, and drawn again, with the photo, when asked for.
+      expect(existsSync(path.join(folder, "pages"))).toBe(false);
+      expect(fromPhoto(await colourAt((await ask(`/api/books/${pdf.id}/pages/5?width=1200`)).rawPayload, 0.5, 0.15))).toBeLessThan(PHOTO);
+      // Once: drawn the way pages are drawn now, it is left as it is.
+      expect((JSON.parse(readFileSync(path.join(folder, "book.json"), "utf8")) as StoredBook).drawn).toBe(DRAWING);
+      expect(await drawPdfsAgain(nodeHost(), path.join(dir, "data"), again.books)).toBe(0);
+      expect(existsSync(path.join(folder, "pages", "5-1200.jpg"))).toBe(true);
+    } finally {
+      await again.app.close();
+      again.db.close();
+    }
+  });
 });
+
+/** How far a colour is from the made photo's blue, in the largest of its three differences. */
+const fromPhoto = (colour: readonly number[]) => Math.max(...MADE_PHOTO_BLUE.map((c, i) => Math.abs(c - colour[i]!)));
+
+/** Nearer than this is the photo, with what drawing it and keeping it as a JPEG cost its colour. */
+const PHOTO = 30;
+
+/** The colour of a JPEG at a point given as fractions of its width and height, as red, green and blue. */
+async function colourAt(jpeg: Uint8Array, across: number, down: number): Promise<number[]> {
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  const picture = await loadImage(Buffer.from(jpeg));
+  const canvas = createCanvas(picture.width, picture.height);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(picture, 0, 0);
+  const [r, g, b] = ctx.getImageData(Math.floor(picture.width * across), Math.floor(picture.height * down), 1, 1).data;
+  return [r!, g!, b!];
+}
