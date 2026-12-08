@@ -41,6 +41,8 @@ export interface StoredBook extends ScannedBook {
   described?: { asked: string; asin: string | null };
   /** The way its transcript was last placed in its text (place.ts, `PLACING`); placed again when that changes. */
   placed?: number;
+  /** For a PDF, the way its kept pages and its cover were drawn (comic.ts, `DRAWING`); drawn again when that changes. */
+  drawn?: number;
 }
 
 /**
@@ -189,6 +191,11 @@ export class BookIndex {
   listCloth(hash: string, cloth: string): void {
     this.db.prepare("UPDATE book SET cover_cloth = ? WHERE cover_hash = ?").run(cloth, hash);
     this.db.prepare("UPDATE book_cover SET cloth = ? WHERE hash = ?").run(cloth, hash);
+  }
+
+  /** List a book's own cover, the one its files give it, in place of the one it had: a PDF's first page drawn again (book-folder.ts, `drawPdfsAgain`). */
+  listOwnCover(id: string, cover: Cover): void {
+    this.db.prepare("UPDATE book SET cover_hash = ?, cover_aspect = ?, cover_colour = ?, cover_cloth = ? WHERE id = ?").run(cover.hash, cover.aspect, cover.colour, cover.cloth ?? null, id);
   }
 
   /** List a comic as reading right to left, or not, as its file says. */

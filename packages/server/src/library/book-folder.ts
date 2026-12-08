@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Host } from "@ribbon/core/host";
 import { bookDir, type BookIndex, type StoredBook } from "./books.ts";
-import { clothOf, COVER_WIDTHS } from "./covers.ts";
+import { DRAWING, PDF_FILE, pdfPageToFile } from "./comic.ts";
+import { clothOf, COVER_WIDTHS, makeCovers, type Cover } from "./covers.ts";
 
 /**
  * A book's folder on the server, written one thing at a time.
@@ -163,6 +164,50 @@ export async function listCloths(host: Host, dataDir: string, index: BookIndex):
     listed++;
   }
   return listed;
+}
+
+/**
+ * The pictures of each PDF drawn before its pages were drawn as they are now (comic.ts, `DRAWING`), drawn again:
+ * before pdf.js had its decoders, every photo a PDF kept as JPEG 2000 was left out, and White Dwarf 503 came out as
+ * its words alone. The pages kept from then are taken away, to be drawn again the next time a device asks for one,
+ * and its cover, its first page, is drawn again now, as when it was added. Once, at start: a PDF whose first page
+ * can't be drawn keeps what it had, and is tried the next time. A cover a person chose from one of its pages stays
+ * as it is, since which page it was isn't kept. How many were drawn again.
+ */
+export async function drawPdfsAgain(host: Host, dataDir: string, index: BookIndex): Promise<number> {
+  let drawn = 0;
+  for (const { id } of index.list().filter((b) => b.pdf)) {
+    const again = await inTurn(dataDir, id, async (book) => {
+      const now = await book.stored();
+      if (now?.book.comic !== PDF_FILE || now.drawn === DRAWING) return false;
+      const covers = path.join(book.dir, "covers");
+      const firstPage = path.join(covers, `first-page-${randomBytes(4).toString("hex")}.jpg`);
+      let cover: Cover | null = null;
+      try {
+        await mkdir(covers, { recursive: true });
+        // As wide as its widest cover, as when it was added (importer.ts).
+        await pdfPageToFile(path.join(book.dir, PDF_FILE), 0, Math.max(...COVER_WIDTHS), firstPage);
+        cover = await makeCovers(host, { image: firstPage }, covers);
+      } catch {
+        // Nothing to draw with, or a first page pdf.js can't draw: tried again at the next start.
+      } finally {
+        await rm(firstPage, { force: true });
+      }
+      if (!cover) return false;
+      await rm(path.join(book.dir, "pages"), { recursive: true, force: true });
+      const made = cover;
+      await book.change((s) => ({ ...s, book: { ...s.book, cover: `covers/${made.hash}` }, cover: made, drawn: DRAWING }));
+      index.listOwnCover(id, made);
+      // The old cover's sizes, named by its picture's hash, are no book's now: unless it was drawn the same, or a person chose the same picture.
+      const old = now.cover?.hash;
+      if (old && old !== made.hash && index.chosenCover(id)?.hash !== old) {
+        for (const width of COVER_WIDTHS) await rm(path.join(covers, `${old}-${width}.jpg`), { force: true });
+      }
+      return true;
+    });
+    if (again) drawn++;
+  }
+  return drawn;
 }
 
 async function readRecord(dir: string): Promise<StoredBook | null> {

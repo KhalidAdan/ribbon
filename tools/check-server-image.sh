@@ -106,4 +106,22 @@ echo "Its Rust tools are there."
 docker exec "$name" node -e 'require("@napi-rs/canvas").createCanvas(8, 8).getContext("2d").fillRect(0, 0, 8, 8)' || failed "it cannot draw a PDF's pages"
 echo "It can draw a PDF's pages."
 
+# And the photos in them: pdf.js draws a JPEG 2000 picture only with its decoder, read from its package's
+# folders, and without it leaves the picture out with no more than a warning. A made PDF with a blue photo
+# across its top, drawn as the server draws one, is blue there.
+docker exec -w /ribbon/packages/server "$name" node --import tsx --input-type=module -e '
+  const { MADE_PHOTO_BLUE, makePdf } = await import("@ribbon/host-node/make-comic");
+  const { openPdf } = await import("@ribbon/host-node/pdf");
+  const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+  await makePdf("/tmp/photo.pdf", { pages: 1, photos: [0] });
+  const pdf = await openPdf("/tmp/photo.pdf");
+  const page = await loadImage(Buffer.from(await pdf.jpeg(0, 200)));
+  await pdf.close();
+  const ctx = createCanvas(page.width, page.height).getContext("2d");
+  ctx.drawImage(page, 0, 0);
+  const seen = ctx.getImageData(page.width / 2, page.height * 0.15, 1, 1).data;
+  if (MADE_PHOTO_BLUE.some((c, i) => Math.abs(c - seen[i]) > 30)) throw new Error(`the photo came out as ${[...seen.slice(0, 3)]}`);
+' || failed "it draws a PDF's pages without their JPEG 2000 photos"
+echo "It draws the photos in a PDF's pages."
+
 echo "The server's image works."

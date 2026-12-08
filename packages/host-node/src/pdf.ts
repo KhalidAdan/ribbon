@@ -1,4 +1,5 @@
 import { open, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import * as path from "node:path";
 import type { PixelSize } from "@ribbon/core/comic/size";
 
@@ -31,6 +32,28 @@ export async function loadPdfReader(): Promise<void> {
 /** How much of the file is asked for at once. */
 const RANGE_BYTES = 256 * 1024;
 
+/**
+ * Where pdf.js finds what it reads beside a PDF, as the page's reader is
+ * given them (packages/desktop/src/comic/pdf.ts): its decoders for the
+ * kinds of picture magazines and old scans are made of (JPEG 2000, JBIG2:
+ * `wasm/`), and the character maps and stand-in fonts a PDF may lean on
+ * (`cmaps/`, `standard_fonts/`). Without its decoders, pdf.js leaves a
+ * JPEG 2000 picture out of the page and says so only in a warning: every
+ * photo in White Dwarf 503 was missing. On Node they are read as files,
+ * from the `pdfjs-dist` package, by paths ending in a slash.
+ *
+ * Not its colour profiles (`iccs/`): pdf.js reads those with the page's
+ * XMLHttpRequest, which Node hasn't got, and without them it turns CMYK
+ * into colour its own way, as before.
+ */
+const PDFJS_FILES = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")).split(path.sep).join("/");
+const BESIDE = {
+  wasmUrl: `${PDFJS_FILES}/wasm/`,
+  cMapUrl: `${PDFJS_FILES}/cmaps/`,
+  cMapPacked: true,
+  standardFontDataUrl: `${PDFJS_FILES}/standard_fonts/`,
+};
+
 /** A PDF open to ask about. Close it when done: it holds the file open. */
 export interface OpenPdf {
   pages: number;
@@ -55,7 +78,7 @@ export async function openPdf(file: string): Promise<OpenPdf> {
     // pdf.js asks for the ranges it needs; each is read from the file and handed back.
     const transport = new PDFDataRangeTransport(length, await read(0, Math.min(length, RANGE_BYTES)));
     transport.requestDataRange = (begin: number, end: number) => void read(begin, end).then((chunk) => transport.onDataRange(begin, chunk));
-    const task = getDocument({ range: transport, rangeChunkSize: RANGE_BYTES, disableAutoFetch: true, disableStream: true, verbosity: 0 });
+    const task = getDocument({ range: transport, rangeChunkSize: RANGE_BYTES, disableAutoFetch: true, disableStream: true, ...BESIDE, verbosity: 0 });
     const doc = await task.promise;
     return {
       pages: doc.numPages,
