@@ -1,12 +1,12 @@
 # The Ribbon position log
 
-**Version 1.4. A file format for keeping your place in a book, which any
+**Version 1.5. A file format for keeping your place in a book, which any
 player, reader or read-along app can read and write.** Version 1.1 adds
 places in text editions (section 3.6), version 1.2 bookmarks made from
 words highlighted in a text (section 3.4), version 1.3 the time spent
-reading a text (section 3.7), and version 1.4 places in a book of pages,
-a comic (section 3.8); everything written by an earlier version is still
-version 1.4.
+reading a text (section 3.7), version 1.4 places in a book of pages, a
+comic (section 3.8), and version 1.5 clearing a book's history (section
+3.9); everything written by an earlier version is still version 1.5.
 
 Your place in a book belongs to you, not to an app or a server. This
 format stores it as plain files beside the books. Any file sync you
@@ -87,7 +87,7 @@ Every record carries these fields:
 | Field  | Type    | Meaning                                                              |
 | ------ | ------- | -------------------------------------------------------------------- |
 | `v`    | integer | Format version. `1`.                                                 |
-| `k`    | string  | Kind: `pos`, `read`, `session`, `reading`, `mark`, `del`.            |
+| `k`    | string  | Kind: `pos`, `read`, `session`, `reading`, `mark`, `del`, `clear`.   |
 | `dev`  | string  | The writing device, `urn:uuid:…`.                                    |
 | `seq`  | integer | Increases with every record a device writes, never repeats.         |
 | `t`    | string  | When, as ISO 8601 UTC with milliseconds: `2026-10-18T21:04:03.211Z`. |
@@ -312,6 +312,35 @@ correctly, newest first, and simply has no page to show for them. Time
 spent with a comic is a `reading` record (section 3.7) under the same
 claim, with `from` and `to` as `totalProgression`.
 
+### 3.9 `clear`: starting a book afresh (1.5)
+
+```json
+{"v":1,"k":"clear","dev":"urn:uuid:5f0c…","seq":1796121133024,"t":"2026-12-08T21:15:40.112Z",
+ "book":{"ids":["urn:ribbon:4f2a9c1e","urn:asin:B0036S4BOC","urn:ribbon:4f2a9c1e-text"]}}
+```
+
+This takes back your history with a book up to `t`: every `pos`, `read`,
+`session` and `reading` record, from any device, that shares a claim
+with the `clear` and whose `t` is at or before the clear's. The book is
+then as if it had never been begun. Bookmarks and highlights (`mark`, and
+the `del` that removes one) are not history and stay.
+
+- A reader leaves out what a clear took back before it does anything
+  else with the log (section 5), so places, listen-throughs and time
+  spent all agree. Times are compared as merging compares them: a `t`
+  more than 5 minutes ahead counts as written 5 minutes ago.
+- A record written after the clear counts again: listening to the book
+  afterwards begins it anew.
+- A writer SHOULD put every claim the book's records were written under
+  on the clear, its text edition's included, so a book read and heard is
+  cleared as one.
+- An app that keeps places of its own beside the log (a copy on the
+  machine, a place not yet written) MUST forget those no newer than the
+  clear, or it would write them back and undo it.
+
+A reader of 1.4 skips a `clear` as a kind it does not understand, and
+goes on showing the history it took back.
+
 ## 4. Which book
 
 `book.ids` is a set of **claims**. Each claim is a URN that names the
@@ -342,7 +371,8 @@ you were, not what you read, to anyone who can read the folder.
 
 To find the place in a book, a reader:
 
-1. Reads every `*.ndjson` in `positions/`, ignoring lines that do not parse.
+1. Reads every `*.ndjson` in `positions/`, ignoring lines that do not
+   parse, and leaves out what a `clear` took back (section 3.9).
 2. Keeps the `pos` records whose claims match the book.
 3. Within each device, takes the record with the highest `seq`. A
    device's own order is its `seq`, whatever its clock said.
@@ -391,9 +421,9 @@ working. A later version will stop.
   stop new `session` records. Deleting one's own log removes one's
   history from the folder.
 
-## 7. Not in version 1.4
+## 7. Not in version 1.5
 
-- **Mapping between editions, and between text and audio.** Version 1.4
+- **Mapping between editions, and between text and audio.** Version 1.5
   records what the writer knows, `text` anchors included when it has
   them. A future version may record how a place was mapped (a Media
   Overlay, a transcript match, chapter and progression, or proportion)
@@ -431,6 +461,13 @@ working. A later version will stop.
   thirty seconds is not kept, as a session shorter than that is not. The
   Apple app keeps the same through the server
   (`POST /api/books/:id/reading`).
+- Clear history, in a book's menu on every device, writes a `clear`
+  under the book's claims as found and as edited, and its text's. A book
+  playing or open to read is closed first, so the place kept on the way
+  out goes with the rest. The Apple app asks the server
+  (`POST /api/books/:id/clear`), which writes it at the server's time, so
+  the app waits for its last place and session to be taken before it
+  asks.
 - Bookmarks are `mark` records with a `motivation` of `bookmarking`.
   Adding one writes a `mark`, editing its note writes it again with a
   later `modified`, and deleting it writes a `del`. The `body` is the

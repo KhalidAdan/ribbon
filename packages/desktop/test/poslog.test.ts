@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { compact, encodeRecord, FUTURE_SLACK_MS, locatorFor, mergeById, mergePlace, mergePlaces, nextSeq, parseLog, ribbonClaim, type LogRecord, type PosRecord, type ReadRecord } from "@ribbon/core/poslog";
+import { clearedBooks, compact, encodeRecord, FUTURE_SLACK_MS, locatorFor, mergeById, mergePlace, mergePlaces, mergeTextPlaces, nextSeq, parseLog, ribbonClaim, textClaim, withoutCleared, type LogRecord, type PosRecord, type ReadRecord } from "@ribbon/core/poslog";
 import { LibraryService } from "../src/app/library";
 import { nodeHost } from "@ribbon/host-node/node";
 
@@ -72,6 +72,43 @@ describe("reads and marks", () => {
     const records: LogRecord[] = [read("a", 1, "r1"), read("b", 5, "r1", at(5)), read("a", 2, "r2"), { v: 1, k: "del", dev: "a", seq: 9, t: at(9), book: { ids: [] }, of: "r2" }];
     const reads = mergeById<ReadRecord>(records, "read", T0 + 3_600_000);
     expect(reads.map((r) => [r.id, r.finished])).toEqual([["r1", at(5)]]);
+  });
+});
+
+describe("clearing a book's history", () => {
+  const now = T0 + 3_600_000;
+  const b1 = [ribbonClaim("b1"), "urn:asin:B00X"];
+  const read: ReadRecord = { v: 1, k: "read", dev: "phone", seq: 2, t: at(2), book: { ids: b1 }, id: "r1", started: at(2) };
+  const session: LogRecord = { v: 1, k: "session", dev: "phone", seq: 3, t: at(3), book: { ids: b1 }, start: at(2), end: at(3), from_ms: 0, to_ms: 60_000, listened_ms: 60_000 };
+  const textPlace: LogRecord = { v: 1, k: "pos", dev: "desktop", seq: 4, t: at(4), book: { ids: [textClaim("b1")] }, why: "close", loc: { href: "ch1.xhtml", locations: { totalProgression: 0.01 } } };
+  const mark: LogRecord = { v: 1, k: "mark", dev: "phone", seq: 5, t: at(5), book: { ids: b1 }, id: "m1", motivation: "bookmarking", created: at(5), target: { ms: 30_000 } };
+  const clear: LogRecord = { v: 1, k: "clear", dev: "desktop", seq: 10, t: at(10), book: { ids: [...b1, textClaim("b1")] } };
+  const other = pos("phone", 6, 6, 9_000, "pause", [ribbonClaim("b2")]);
+
+  it("takes back its places, listen-throughs, sessions and reading up to the clear, and keeps its bookmarks", () => {
+    const records = withoutCleared([pos("phone", 1, 1, 40_000), read, session, textPlace, mark, other, clear], now);
+    expect(mergePlaces(records, now).has("b1")).toBe(false);
+    expect(mergeTextPlaces(records, now).has("b1")).toBe(false);
+    expect(mergeById<ReadRecord>(records, "read", now)).toEqual([]);
+    expect(records.some((r) => r.k === "session")).toBe(false);
+    expect(mergeById(records, "mark", now).map((m) => m.id)).toEqual(["m1"]);
+    // Another book is untouched.
+    expect(mergePlaces(records, now).get("b2")!.ms).toBe(9_000);
+  });
+
+  it("is found by any claim, and what is heard after it is the book's history afresh", () => {
+    const byAsin = pos("car", 1, 1, 40_000, "pause", ["urn:asin:B00X"]);
+    expect(withoutCleared([byAsin, clear], now)).toEqual([clear]);
+    const later = pos("phone", 11, 12, 5_000);
+    expect(mergePlaces(withoutCleared([pos("phone", 1, 1, 40_000), clear, later], now), now).get("b1")!.ms).toBe(5_000);
+  });
+
+  it("parses, and says when each book was cleared", () => {
+    const parsed = parseLog(encodeRecord(clear));
+    expect(parsed.records).toHaveLength(1);
+    const cleared = clearedBooks(parsed.records, now);
+    expect(cleared.get("b1")).toBe(Date.parse(at(10)));
+    expect(cleared.has("b2")).toBe(false);
   });
 });
 

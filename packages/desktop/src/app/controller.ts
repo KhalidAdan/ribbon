@@ -20,7 +20,7 @@ import { PositionKeeper } from "./positions";
 import { isReadOnly } from "./read-only";
 import { applyEdits, changedFields, diffEdits, readAlongOff, sharedEdits, switchText, type BookEdits, type EditField, type EditValues } from "@ribbon/core/edits";
 import { DEFAULT_VIEW, parseView, type LibraryFilter, type LibraryView, type SortKey } from "@ribbon/core/view";
-import { claimsFor, mergeById, textClaimsFor, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
+import { claimsFor, mergeById, textClaim, textClaimsFor, withoutCleared, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
 import { finishedByRead, openRead } from "@ribbon/core/stats";
 import { goalToday, GoalWatch, newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
 import { STILL_HERE_MINUTES, stillHereStands, StillHereWatch, type StillHere } from "@ribbon/core/still-here";
@@ -442,6 +442,7 @@ function sameRecord(a: LogRecord, b: LogRecord): boolean {
   if (a.k === "session" && b.k === "session") return a.start === b.start;
   if (a.k === "reading" && b.k === "reading") return a.start === b.start;
   if (a.k === "mark" && b.k === "mark") return a.id === b.id && a.modified === b.modified && a.body === b.body;
+  if (a.k === "clear" && b.k === "clear") return a.book.ids.join() === b.book.ids.join();
   return false;
 }
 
@@ -1209,7 +1210,7 @@ export class AppController {
         ]);
         if (!alive()) return;
         if (positions) {
-          this.takeSharePositions(o, positions.places);
+          this.takeSharePositions(o, positions.places, positions.cleared);
           this.takeLog(o, positions.records);
         }
         await this.takeEdits(o);
@@ -1242,8 +1243,9 @@ export class AppController {
    * here, and anything newer here goes back to the share. A read that
    * started before a write landed can never move a book backwards.
    */
-  private takeSharePositions(o: Opened, share: Map<string, Position>): void {
+  private takeSharePositions(o: Opened, share: Map<string, Position>, cleared: ReadonlyMap<string, number>): void {
     if (this.opened.get(o.source.id) !== o) return;
+    this.forgetCleared(o, cleared);
     const changed = o.keeper.absorb(share.values());
     o.keeper.reconcile(share);
     // The open book, paused here, was listened to somewhere else since:
@@ -1258,6 +1260,41 @@ export class AppController {
       this.pausedAt = Date.parse(p.updatedAt);
     }
     if (changed.length > 0) this.publishBooks();
+  }
+
+  /**
+   * Forget here what a clear took back (docs/POSITION-FORMAT.md, section
+   * 3.9), for each cleared book: the place the keeper holds, the one shown,
+   * and the reading place this machine keeps for itself, each only when it
+   * is no newer than the clear. Kept, any of them would be written back
+   * beside the books, and the book begun again on its own.
+   */
+  private forgetCleared(o: Opened, cleared: ReadonlyMap<string, number>): void {
+    if (cleared.size === 0) return;
+    const forgotten = new Set(o.keeper.forgetCleared(cleared));
+    const positions = { ...this.state.positions };
+    const places = this.keptPlaces();
+    let placesGone = false;
+    for (const [id, at] of cleared) {
+      const shown = positions[id];
+      if (shown && Date.parse(shown.updatedAt) <= at) {
+        delete positions[id];
+        forgotten.add(id);
+      }
+      const kept = places[id];
+      if (kept && Date.parse(kept.t) <= at) {
+        delete places[id];
+        placesGone = true;
+        forgotten.add(id);
+      }
+    }
+    if (placesGone) {
+      this.appSettings = { ...this.appSettings, readingPlaces: places };
+      this.saveAppSettingsSoon();
+    }
+    if (forgotten.size === 0) return;
+    this.set({ positions });
+    this.publishBooks();
   }
 
   /**
@@ -1567,7 +1604,7 @@ export class AppController {
     const positionsReady = lib
       .readPositionLog()
       .then((l) => {
-        this.takeSharePositions(o, l.places);
+        this.takeSharePositions(o, l.places, l.cleared);
         this.takeLog(o, l.records);
       })
       .catch((e: unknown) => log.warn("could not read positions beside the books:", describe(e)));
@@ -1851,7 +1888,7 @@ export class AppController {
       if (!(await sp.log.sync()) || !alive()) return;
       const l = await o.lib.readPositionLog();
       if (!alive()) return;
-      this.takeSharePositions(o, l.places);
+      this.takeSharePositions(o, l.places, l.cleared);
       this.takeLog(o, l.records);
     } catch (e) {
       log.warn("could not share places with the server:", o.source.name, describe(e));
@@ -2195,6 +2232,46 @@ export class AppController {
     if (this.state.current?.book.book.id === bookId) await this.letGoOfCurrent();
     if (pageBook(this.state.screen) === bookId) this.leavePage();
     await this.refreshServer(o);
+  }
+
+  /**
+   * Clear the person's history with a book, from its page's menu: where
+   * they are in it, heard or read, every listen-through and the time spent
+   * with it, on every device, by a `clear` in the log
+   * (docs/POSITION-FORMAT.md, section 3.9). Its bookmarks and highlights
+   * stay. Playing or open here, it is closed first, so what is kept on the
+   * way out is older than the clear and goes with the rest.
+   */
+  async clearHistory(bookId: string): Promise<void> {
+    const book = this.state.books.find((b) => b.book.id === bookId);
+    const o = book && this.openedOf(book);
+    if (!book || !o) return;
+    if (this.state.current?.book.book.id === bookId) await this.letGoOfCurrent();
+    if (this.state.reading?.bookId === bookId) await this.closeReading();
+    if (this.state.comic?.bookId === bookId) await this.closeComic();
+    // Every claim the book's records were written under: as found, as edited, and its text's.
+    const ids = [...new Set([...claimsFor(book.original ?? book.book), ...claimsFor(book.book), textClaim(bookId)])];
+    const t = new Date().toISOString();
+    try {
+      await o.lib.appendRecord({ k: "clear", t, book: { ids } });
+    } catch (e) {
+      this.set({ error: `Couldn't clear your history with ${book.book.title}: ${describe(e)}` });
+      return;
+    }
+    log.info("cleared the history with", book.book.title);
+    this.forgetCleared(o, new Map([[bookId, Date.parse(t)]]));
+    // Shown at once, as writeHistory does; the read that follows replaces it with what was written.
+    this.localSeq = Math.max(this.localSeq + 1, Date.now());
+    const shown = { v: 1, dev: "local", seq: this.localSeq, t, k: "clear", book: { ids } } as LogRecord;
+    o.pendingLog = [...o.pendingLog, shown];
+    const l = await o.lib.readPositionLog().catch(() => null);
+    if (l) {
+      this.takeSharePositions(o, l.places, l.cleared);
+      this.takeLog(o, l.records);
+    } else {
+      o.log = withoutCleared([...o.log, shown]);
+      this.publishHistory();
+    }
   }
 
   /**
@@ -4419,8 +4496,9 @@ export class AppController {
     if (this.opened.get(o.source.id) !== o) return;
     const disk = records.filter((r) => r.k !== "pos");
     // A read that started before a write landed must not undo it: keep what it has not seen.
-    o.pendingLog = o.pendingLog.filter((p) => !disk.some((d) => sameRecord(d, p)));
-    o.log = [...disk, ...o.pendingLog];
+    // What a clear took back goes, shown here but not yet read back or not (docs/POSITION-FORMAT.md, section 3.9).
+    o.log = withoutCleared([...disk, ...o.pendingLog.filter((p) => !disk.some((d) => sameRecord(d, p)))]);
+    o.pendingLog = o.pendingLog.filter((p) => o.log.includes(p) && !disk.some((d) => sameRecord(d, p)));
     this.publishHistory();
   }
 

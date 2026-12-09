@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { nowIso } from "@ribbon/core/position";
 import { bookmarksOf, highlightId, highlightsOf, markFields, markId } from "@ribbon/core/bookmarks";
-import { claimsFor, mergeById, mergePlaces, mergeTextPlaces, nextSeq, parseLog, ribbonClaim, textClaimsFor, type DeviceInfo, type LogRecord, type MarkRecord, type ReadingRecord, type ReadRecord, type SessionRecord, type Why } from "@ribbon/core/poslog";
+import { claimsFor, mergeById, mergePlaces, mergeTextPlaces, nextSeq, ribbonClaim, textClaim, textClaimsFor, type DeviceInfo, type LogRecord, type MarkRecord, type ReadingRecord, type ReadRecord, type SessionRecord, type Why } from "@ribbon/core/poslog";
 import { goalToday } from "@ribbon/core/goal";
 import { readAfter } from "@ribbon/core/listen-through";
 import { readingStandingOf, standingOf } from "@ribbon/core/progress";
@@ -86,6 +86,10 @@ export interface BookPlace {
  *   `listenThrough`).
  * - `POST /api/books/:id/unfinished`: not finished after all. The latest
  *   listen-through opens again, as the desktop's Mark as not finished opens it.
+ * - `POST /api/books/:id/clear`: the person's history with the book taken back
+ *   on every device: its places, listen-throughs, sessions and reading, in
+ *   both its editions, as the desktop's Clear history takes them back (a
+ *   `clear`, docs/POSITION-FORMAT.md, section 3.9). Its bookmarks stay.
  * - `POST /api/books/:id/reading`: a stretch of reading, from one sentence of
  *   the read-along to another, kept as the desktop's reader keeps one (a
  *   `reading` record under the text's claims, docs/POSITION-FORMAT.md,
@@ -126,7 +130,7 @@ export interface BookPlace {
  */
 export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books: BookIndex; places: Places; goals: Goals; stillHere: StillHereChoices; events: Events; readAlongs: ReadAlongs; search: SearchIndex; frames: Mp3Frames; dataDir: string }): void {
   /** Time spent with books, listening and reading, from a person's log: what the Stats and the goal count. */
-  const spentBy = (personId: string) => parseLog(deps.places.export(personId)).records.filter((r): r is SessionRecord | ReadingRecord => r.k === "session" || r.k === "reading");
+  const spentBy = (personId: string) => deps.places.records(personId).filter((r): r is SessionRecord | ReadingRecord => r.k === "session" || r.k === "reading");
 
   /** A comic and its pages' names in order, or null when the book isn't one. */
   const comicOf = async (id: string): Promise<{ listed: ListedBook; pages: string[]; document?: string } | null> => {
@@ -161,7 +165,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const me = await signedIn(deps.auth, request);
     if (!me) return reply.code(401).send({ error: "Sign in first." });
     reply.header("cache-control", "no-store");
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const places = mergePlaces(records);
     const reading = mergeTextPlaces(records);
     const reads = mergeById<ReadRecord>(records, "read");
@@ -210,7 +214,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const comic = await comicOf(request.params.id);
     if (comic) {
       reply.header("cache-control", "no-store");
-      const read = mergeTextPlaces(parseLog(deps.places.export(me.id)).records).get(localIdOf(comic.listed));
+      const read = mergeTextPlaces(deps.places.records(me.id)).get(localIdOf(comic.listed));
       return { place: read ? { page: pageAt(comic.pages, read.loc) + 1, pages: comic.pages.length, from: "reading", at: read.t } : null };
     }
     const book = await readAlongOf(request.params.id, reply);
@@ -218,7 +222,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     reply.header("cache-control", "no-store");
     const { readAlong, text } = book.made;
     // The person's places, merged the way every app merges them, under the id the apps give a server's book.
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const id = localIdOf(book.listed);
     const listening = mergePlaces(records).get(id);
     const reading = mergeTextPlaces(records).get(id);
@@ -279,7 +283,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     reply.header("cache-control", "no-store");
     // Words are shown as the sentences they're in when the book has a read-along; a book without one still has its bookmarks by time.
     const text = listed.ebook ? ((await deps.readAlongs.of(listed.id, stored).catch(() => null))?.text ?? null) : null;
-    const bookmarks = bookmarksIn(parseLog(deps.places.export(me.id)).records, listed, stored).map((b) => shownBookmark(b, text));
+    const bookmarks = bookmarksIn(deps.places.records(me.id), listed, stored).map((b) => shownBookmark(b, text));
     bookmarks.sort((a, b) => (a.first ?? Infinity) - (b.first ?? Infinity) || (a.ms ?? 0) - (b.ms ?? 0));
     return { bookmarks };
   });
@@ -333,7 +337,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const listed = deps.books.get(request.params.id);
     const stored = listed && (await storedBook(deps, request.params.id));
     if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
-    const found = bookmarksIn(parseLog(deps.places.export(me.id)).records, listed, stored).find((b) => b.id === request.params.mark);
+    const found = bookmarksIn(deps.places.records(me.id), listed, stored).find((b) => b.id === request.params.mark);
     if (!found) return reply.code(404).send({ error: "No such bookmark in this book." });
     // Written again with its new note, as the desktop changes one (`editBookmark`): the same id, so it's the same bookmark everywhere.
     const changed = { ...found, note: note.trim(), modifiedAt: nowIso(Date.now()) };
@@ -351,7 +355,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const listed = deps.books.get(request.params.id);
     const stored = listed && (await storedBook(deps, request.params.id));
     if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
-    if (!bookmarksIn(parseLog(deps.places.export(me.id)).records, listed, stored).some((b) => b.id === request.params.mark)) return reply.code(404).send({ error: "No such bookmark in this book." });
+    if (!bookmarksIn(deps.places.records(me.id), listed, stored).some((b) => b.id === request.params.mark)) return reply.code(404).send({ error: "No such bookmark in this book." });
     // Taken back as every app takes a bookmark back: a `del` of its id (section 3.5).
     const added = write(reply, me.id, who, listed, stored, { k: "del", of: request.params.mark });
     return added === null ? reply : { deleted: request.params.mark };
@@ -361,7 +365,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const me = await signedIn(deps.auth, request);
     if (!me) return reply.code(401).send({ error: "Sign in first." });
     reply.header("cache-control", "no-store");
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     // Only the books a bookmark names are looked at closely: most books in a library have none.
     const named = new Set(mergeById<MarkRecord>(records, "mark").flatMap((m) => m.book.ids));
     const bookmarks: (ShownBookmark & { book: { id: string; title: string; author: string } })[] = [];
@@ -390,7 +394,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const stored = listed && (await storedBook(deps, request.params.id));
     if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
     const id = localIdOf(listed);
-    const last = readsOf(mergeById<ReadRecord>(parseLog(deps.places.export(me.id)).records, "read"), id).at(-1);
+    const last = readsOf(mergeById<ReadRecord>(deps.places.records(me.id), "read"), id).at(-1);
     const fields: Record<string, unknown>[] = [];
     // A listen-through opens when playing starts on a book with none, and a new one whenever the person chose to start
     // again, finished or not (core/listen-through.ts), as the desktop opens them (`beginListening`, `listenAgain`).
@@ -413,7 +417,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const stored = listed && (await storedBook(deps, request.params.id));
     if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
     const id = localIdOf(listed);
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const last = readsOf(mergeById<ReadRecord>(records, "read"), id).at(-1);
     const sessions = records.filter((r): r is SessionRecord => r.k === "session");
     // The listen-through going closes (core/listen-through.ts). A book listened to before anything opened one started with
@@ -433,7 +437,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     const stored = listed && (await storedBook(deps, request.params.id));
     if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
     const id = localIdOf(listed);
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const last = readsOf(mergeById<ReadRecord>(records, "read"), id).at(-1);
     // The latest listen-through written again without its finish, as the desktop's `markUnfinished` writes it; a book
     // never listened to through gets one that's going (core/listen-through.ts).
@@ -522,7 +526,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     reply.header("cache-control", "no-store");
     const tz = Number(request.query.tz ?? 0);
     const now = Date.now();
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const sessions = records.filter((r): r is SessionRecord => r.k === "session");
     // Time with a book, listening or reading: one book, two editions.
     const spent = [...sessions, ...records.filter((r): r is ReadingRecord => r.k === "reading")];
@@ -550,6 +554,20 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     };
   });
 
+  app.post<{ Params: { id: string }; Body: { device?: DeviceBody } }>("/api/books/:id/clear", async (request, reply) => {
+    const me = await signedIn(deps.auth, request);
+    if (!me) return reply.code(401).send({ error: "Sign in first." });
+    const who = deviceOf(request.body?.device);
+    if (!who) return reply.code(400).send({ error: "Send the device ({ id, name })." });
+    const listed = deps.books.get(request.params.id);
+    const stored = listed && (await storedBook(deps, request.params.id));
+    if (!listed || !stored) return reply.code(404).send({ error: "No such book on this server." });
+    const id = localIdOf(listed);
+    // Both editions: the recording's claims and its text's (a comic's pages are its text), so every place and stretch goes.
+    const added = writeAs(reply, me.id, who, [...claimsFor({ id, isbn: stored.book.isbn, asin: stored.book.asin }), textClaim(id)], { k: "clear" });
+    return added === null ? reply : { added };
+  });
+
   app.get<{ Params: { id: string } }>("/api/books/:id/listens", async (request, reply) => {
     const me = await signedIn(deps.auth, request);
     if (!me) return reply.code(401).send({ error: "Sign in first." });
@@ -557,7 +575,7 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
     if (!listed) return reply.code(404).send({ error: "No such book on this server." });
     reply.header("cache-control", "no-store");
     const id = localIdOf(listed);
-    const records = parseLog(deps.places.export(me.id)).records;
+    const records = deps.places.records(me.id);
     const reads = readsOf(mergeById<ReadRecord>(records, "read"), id);
     const sessions = records.filter((r): r is SessionRecord => r.k === "session");
     return { listens: reads.map((r, i) => ({ ...listenThrough(r, sessions, id), ended: endOf(r, reads[i + 1]) })) };

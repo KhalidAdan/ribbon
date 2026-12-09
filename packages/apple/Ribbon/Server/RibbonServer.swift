@@ -564,6 +564,13 @@ struct RibbonServer {
         return try await send("POST", "api/books/\(id)/unfinished", [:], answer: Answer.self).read
     }
 
+    /// The person's history with a book taken back on every device: its places, listen-throughs, sessions and reading.
+    /// Its bookmarks stay (docs/POSITION-FORMAT.md, section 3.9).
+    func clear(_ id: String) async throws {
+        struct Answer: Decodable { let added: Int }
+        _ = try await send("POST", "api/books/\(id)/clear", [:], answer: Answer.self)
+    }
+
     /// The person's daily goal, and today against it, on this device's days.
     func goal() async throws -> GoalToday {
         let offset = -TimeZone.current.secondsFromGMT() / 60

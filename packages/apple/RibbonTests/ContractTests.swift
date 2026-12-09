@@ -97,6 +97,7 @@ final class ContractTests: XCTestCase {
         struct Listens: Decodable { let listens: [Listen] }
         XCTAssertEqual(try answer("listens", as: Listens.self).listens.first?.ended.how, "finished")
         XCTAssertNil(try answer("unfinished", as: Finished.self).read.finished)
+        _ = try answer("cleared", as: Told.self)
     }
 
     func testTheDailyGoal() throws {

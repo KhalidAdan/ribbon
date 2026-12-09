@@ -462,6 +462,33 @@ final class AppModel {
         }
     }
 
+    /// The person's history with a book cleared on every device, as the desktop's Clear history clears it: where they
+    /// are, their listen-throughs and the time spent with it. Its bookmarks stay. Playing here, it stops first, and the
+    /// last of it reaches the server before the clear does, or it would be the book's history again at once.
+    func clearHistory(of book: ServerBook) async {
+        guard let server else { return }
+        problem = nil
+        if let reading, reading.session.book.id == book.id {
+            self.reading = nil
+            for place in paths.keys { paths[place]?.removeAll { $0 == .reader } }
+            await reading.session.closeAndWait()
+        }
+        if let listening, listening.book.id == book.id {
+            self.listening = nil
+            if finished?.book.id == book.id { finished = nil }
+            for place in paths.keys { paths[place]?.removeAll { $0 == .player } }
+            await listening.stopAndWait()
+        }
+        do {
+            try await server.clear(book.id)
+        } catch {
+            problem = error.localizedDescription
+            return
+        }
+        Dozing.forget(server.account, book)
+        await library?.refreshProgress()
+    }
+
     /// A book's narration made ready and started as asked, in the player unless `showingPlayer` is false.
     private func play(_ book: ServerBook, showingPlayer: Bool, _ start: (Listening) async -> Void) async {
         guard opening == nil else { return }

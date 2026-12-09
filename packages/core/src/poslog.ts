@@ -102,7 +102,17 @@ export interface DelRecord extends Base {
   of: string;
 }
 
-export type LogRecord = PosRecord | TextPosRecord | ReadRecord | SessionRecord | ReadingRecord | MarkRecord | DelRecord;
+/**
+ * A book's history taken back (format 1.5): every place, listen-through,
+ * session and stretch of reading about the book written up to `t`, under
+ * any of its claims, the text's among them (section 3.9). Its bookmarks
+ * stay. Readers of 1.4 skip it, and still show the history.
+ */
+export interface ClearRecord extends Base {
+  k: "clear";
+}
+
+export type LogRecord = PosRecord | TextPosRecord | ReadRecord | SessionRecord | ReadingRecord | MarkRecord | DelRecord | ClearRecord;
 
 export interface DeviceInfo {
   id: string;
@@ -193,6 +203,8 @@ function isRecord(r: Record<string, unknown>): r is LogRecord & Record<string, u
       return typeof r.id === "string" && typeof r.target === "object" && r.target !== null;
     case "del":
       return typeof r.of === "string";
+    case "clear":
+      return book.ids.length > 0;
     default:
       return false;
   }
@@ -357,6 +369,48 @@ export function mergeById<T extends ReadRecord | MarkRecord>(records: readonly L
     if (!have || newer(rr, have, nowMs)) byId.set(rr.id, rr);
   }
   return [...byId.values()].filter((r) => (dels.get(r.id) ?? -Infinity) < effectiveTime(r, nowMs));
+}
+
+/**
+ * The log as it stands once each `clear` has taken back the history it
+ * clears (section 3.9): every record about a cleared book that isn't a
+ * bookmark or a deletion, written no later than the `clear`, under any
+ * claim it names, is left out. What every reader of the log does first,
+ * so places, listen-throughs, sessions and reading all agree.
+ */
+export function withoutCleared(records: readonly LogRecord[], nowMs = Date.now()): LogRecord[] {
+  const clearedAt = clearedClaims(records, nowMs);
+  if (clearedAt.size === 0) return [...records];
+  return records.filter((r) => {
+    if (r.k === "mark" || r.k === "del" || r.k === "clear") return true;
+    const t = effectiveTime(r, nowMs);
+    return !r.book.ids.some((id) => (clearedAt.get(id) ?? -Infinity) >= t);
+  });
+}
+
+/**
+ * When each Ribbon book's history was last cleared, as a time to compare
+ * with a record's, keyed by the book's id (its text's claim counted as the
+ * book's): what a device keeping places of its own forgets them by.
+ */
+export function clearedBooks(records: readonly LogRecord[], nowMs = Date.now()): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [claim, t] of clearedClaims(records, nowMs)) {
+    const m = /^urn:ribbon:(.+?)(-text)?$/.exec(claim);
+    if (m) out.set(m[1]!, Math.max(out.get(m[1]!) ?? -Infinity, t));
+  }
+  return out;
+}
+
+/** The latest `clear` of each claim, by when it counts as written. */
+function clearedClaims(records: readonly LogRecord[], nowMs: number): Map<string, number> {
+  const at = new Map<string, number>();
+  for (const r of records) {
+    if (r.k !== "clear") continue;
+    const t = effectiveTime(r, nowMs);
+    for (const id of r.book.ids) at.set(id, Math.max(at.get(id) ?? -Infinity, t));
+  }
+  return at;
 }
 
 /**

@@ -90,7 +90,7 @@ final class Dozing {
     private static let forgottenAfterMs = 10 * 60_000
 
     init(account: Account, book: ServerBook, at ms: Int) {
-        key = "ribbon.dozed.\(account.id).\(book.id)"
+        key = Self.key(account, book)
         awakeMs = ms
         if let kept = UserDefaults.standard.array(forKey: key) as? [Int], kept.count == 2 {
             dozedAt = kept[0]
@@ -160,6 +160,16 @@ final class Dozing {
         dozedAt = nil
         stoppedAt = nil
         UserDefaults.standard.removeObject(forKey: key)
+    }
+
+    /// Where someone dozed off in a book, forgotten on this device while the book isn't open: its history was cleared.
+    static func forget(_ account: Account, _ book: ServerBook) {
+        UserDefaults.standard.removeObject(forKey: key(account, book))
+    }
+
+    /// Kept for each person and book, on this device.
+    private static func key(_ account: Account, _ book: ServerBook) -> String {
+        "ribbon.dozed.\(account.id).\(book.id)"
     }
 
     /// The narration stopped some other way: there's nothing to ask.

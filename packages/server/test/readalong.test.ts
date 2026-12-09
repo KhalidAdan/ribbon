@@ -274,6 +274,33 @@ describe("read-along from the server", () => {
     expect((await server.app.inject({ method: "GET", url: `/api/books/${book.id}/listens` })).statusCode).toBe(401);
   });
 
+  it("clears the person's history with the book, in both its editions, on every device, and keeps its bookmarks", async () => {
+    const progress = async () => ((await get("/api/progress")).json() as { books: Record<string, { ms: number; started: boolean }> }).books[book.id];
+    const bookmarks = async () => ((await get(`/api/books/${book.id}/bookmarks`)).json() as { bookmarks: unknown[] }).bookmarks.length;
+    // The phone's reading place above was written a second ahead of its clock.
+    await new Promise((r) => setTimeout(r, 1100));
+    expect(await progress()).toBeDefined();
+    const marked = await bookmarks();
+    expect(marked).toBeGreaterThan(0);
+
+    expect((await post(`/api/books/${book.id}/clear`, { device: phone })).json()).toEqual({ added: 1 });
+    expect(await progress()).toBeUndefined();
+    expect((await get(`/api/books/${book.id}/listens`)).json()).toEqual({ listens: [] });
+    expect((await get(`/api/books/${book.id}/place`)).json()).toEqual({ place: null });
+    expect(await bookmarks()).toBe(marked);
+    // It goes to the desktop as a record of the phone's log, which the desktop reads the same way.
+    const { records } = (await get("/api/places")).json() as { records: { k: string; dev: string; book: { ids: string[] } }[] };
+    expect(records.filter((r) => r.k === "clear")).toMatchObject([{ dev: phone.id, book: { ids: expect.arrayContaining([`urn:ribbon:${localIdOf(book)}`, `urn:ribbon:${localIdOf(book)}-text`]) } }]);
+
+    // What's heard after it is the book's history afresh.
+    await post(`/api/books/${book.id}/place`, { device: tv, ms: 3000, why: "pause" });
+    expect(await progress()).toMatchObject({ ms: 3000, started: true });
+
+    expect((await post(`/api/books/${book.id}/clear`, {})).statusCode).toBe(400);
+    expect((await post("/api/books/0123456789abcdef/clear", { device: phone })).statusCode).toBe(404);
+    expect((await server.app.inject({ method: "POST", url: `/api/books/${book.id}/clear`, payload: { device: phone } })).statusCode).toBe(401);
+  });
+
   it("finds a line remembered, by its words, as a sentence of the book's read-along", async () => {
     // Indexed as the book was added.
     const { results } = (await get(`/api/search?q=${encodeURIComponent("the second one that follows")}`)).json() as { results: { book: string; sentence: number; ms: number; chapter: string; text: string }[] };

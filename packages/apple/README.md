@@ -113,8 +113,10 @@ for listening without a network.
   section 3.3: off, the end of a book won't count the time spent on this TV),
   who's signed in to which server, and Switch reader.
 - **A book's page**: where you are as a sentence, Continue listening and Read
-  along, and More: Mark as finished, or not finished after all, and Start
-  again from the beginning, as the desktop's book page has them. Then the
+  along, and More: Mark as finished, or not finished after all, Start
+  again from the beginning, and Clear history (where you are, every
+  listen-through and the time spent, on every device; bookmarks stay), as
+  the desktop's book page has them. Then the
   facts, the description, your history with it (every listen-through, when
   it started and how it ended, and the time spent in it on every device),
   and the rest of its series. Listen again, on a finished book, always
@@ -336,6 +338,9 @@ sentence and a moment, so the TV keeps no position log of its own.
 `POST /api/books/:id/listened` keeps a stretch of listening (opening a
 listen-through as it starts, a session as it ends) and `POST
 /api/books/:id/finished` closes the listen-through and says how it went.
+`POST /api/books/:id/clear` clears the person's history with a book; the
+app waits for its last place and listening to be taken first, since the
+server keeps the clear at the moment it hears of it.
 `GET /api/bookmarks` lists the person's bookmarks in every book, for the
 passages.
 
