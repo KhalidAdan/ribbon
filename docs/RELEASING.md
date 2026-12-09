@@ -67,8 +67,9 @@ everything, which is the check a release goes by.
 
 `main` requires two checks of a pull request before it merges: "Checks passed"
 and "End-to-end passed", the last job of each workflow. Each always runs, and
-fails when a job before it failed or was stopped; a job with nothing to check
-for the change counts as passed. The rule is a setting on the repository
+fails unless every job before it passed: one that failed, was stopped, or never
+found a runner fails it. A job with nothing to check for the change counts as
+passed. The rule is a setting on the repository
 (Settings, Branches), not a file here. It holds pull requests only: the owner
 can still push the version's commit (section 3) straight to `main`, and can
 merge past a red check on purpose with `gh pr merge --admin`.

@@ -121,7 +121,7 @@ jobs:
           include-hidden-files: true
 
   # The one check main requires of this workflow (docs/RELEASING.md): it always
-  # runs, and fails when either speed failed or was stopped.
+  # runs, and fails unless both speeds passed or were skipped.
   passed:
     name: End-to-end passed
     needs: [changes, e2e]
@@ -134,4 +134,9 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "The jobs ended: $RESULTS"
-          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # Only passed or skipped will do. A job can also end failed, stopped,
+          # or "abandoned" when no runner ever took it (#324's Apple job), and
+          # in any other way GitHub adds later.
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done

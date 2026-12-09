@@ -216,7 +216,7 @@ jobs:
   # The one check main requires of this workflow (docs/RELEASING.md). The jobs
   # above run or not by what changed, and a required check that didn't run
   # holds a pull request for ever, so main requires this instead: it always
-  # runs, and fails when any of them failed or was stopped.
+  # runs, and fails unless every one of them passed or was skipped.
   passed:
     name: Checks passed
     needs: [changes, checks, server, server-image, same-app, apple]
@@ -229,4 +229,9 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "The jobs ended: $RESULTS"
-          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # Only passed or skipped will do. A job can also end failed, stopped,
+          # or "abandoned" when no runner ever took it (#324's Apple job), and
+          # in any other way GitHub adds later.
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
