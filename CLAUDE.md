@@ -28,10 +28,17 @@ order:
   the built app, at 1x and at 6x CPU slowdown (`npm run e2e -- speed`). PRs
   carry the numbers.
 - **One PR per change**, each with what it does, why, and how it was checked.
-  Merges to `main`, releases and installs happen when the owner says so in
-  chat. A release is the Windows installers and the Mac disk image on GitHub,
+  A release is the Windows installers and the Mac disk image on GitHub,
   built by the release workflow from a version tag (docs/RELEASING.md), and
   installing waits until Ribbon is closed.
+- **Don't ask: do it, then say what was done.** Once a PR's checks pass,
+  merge it, cut the release, install it on the owner's devices and update
+  the server, without waiting for a yes in chat. Git and the backups undo
+  anything: back up the server's database before an update and keep the
+  previous image to roll back to. A book playing is no reason to wait; the
+  owner reopens it. Afterwards, leave a plain note of what was done, what was
+  checked and what went wrong. Changing the server's data by hand (rows
+  edited or deleted outside the app) still waits for the owner's yes.
 - **Every check before a release** (`npm run e2e` at 1x and 6x): the 0.12.0
   resize regression shipped because nothing covered resizing.
 - **Two ways to run it, both real** (docs/NORTHSTAR.md). The desktop alone
