@@ -9,6 +9,12 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.56.2",
+    points: [
+      "Books play their chapters in the right order when their files are tagged wrong: a book put together from several releases, like The Two Towers and The Return of the King, and an intro that played at the end. Read along follows them all the way through.",
+    ],
+  },
+  {
     version: "0.56.1",
     points: [
       "Read along works on every device for a book in several MP3s. Some, like The Lord of the Rings, read along on the computer that transcribed them and nowhere else, because the server turned their transcripts away.",
