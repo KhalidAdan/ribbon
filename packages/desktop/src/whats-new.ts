@@ -9,6 +9,13 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.56.1",
+    points: [
+      "Read along works on every device for a book in several MP3s. Some, like The Lord of the Rings, read along on the computer that transcribed them and nowhere else, because the server turned their transcripts away.",
+      "A book whose transcript the server won't take no longer keeps the books behind it waiting.",
+    ],
+  },
+  {
     version: "0.56.0",
     points: [
       "Still here?: when a book plays on with nobody there for 45 minutes, Ribbon pauses it and asks Still here? when you're back, with a way back to where you dozed off. On the iPhone and the iPad it counts while the screen is locked; on the desktop, while nobody touches the computer. Choose the minutes, or Never, in Settings: the same on every device.",
