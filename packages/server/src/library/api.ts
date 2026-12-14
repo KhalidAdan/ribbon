@@ -182,6 +182,8 @@ export async function libraryApi(app: FastifyInstance, deps: { auth: Auth; books
     const place = deps.readAlongs.available ? placerFor(deps.readAlongs, deps.dataDir, request.params.id) : null;
     const kept = await keepTranscript(deps.dataDir, request.params.id, (await bytesToRows(new Uint8Array(request.body))).rows, place);
     if (!kept) return reply.code(404).send({ error: "No such book on this server." });
+    // Noted, since the device only says it to its own log: a book refused over and over looks here like nothing at all.
+    if (kept.missing > 0) request.log.warn(`refused a transcript of book ${request.params.id}: ${kept.missing} of its minutes aren't in it`);
     if (kept.missing > 0) return reply.code(422).send({ error: `That transcript isn't whole: ${kept.missing} ${kept.missing === 1 ? "minute" : "minutes"} of the narration aren't in it.`, missing: kept.missing });
     return reply.code(204).send();
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { wordIndex } from "@ribbon/core/reading/anchors";
-import { matchTranscript, narrationLanguage, placeStretch, stretchesOf } from "@ribbon/core/reading/transcript";
+import { matchTranscript, narrationLanguage, placeStretch, stretchesOf, untranscribed } from "@ribbon/core/reading/transcript";
 import { mergeTranscripts, transcriptFromRows, transcriptRows, withMinutesOf } from "@ribbon/core/reading/narration";
 import { alignBook } from "@ribbon/core/reading/align";
 import { EBOOK_FORMAT, type Ebook } from "@ribbon/core/ebook";
@@ -152,6 +152,27 @@ describe("the narration, a minute at a time", () => {
     ]);
     // The first minute is the server's alone; the second, which it hasn't, this device's.
     expect(both.said.map((s) => s.words)).toEqual(["Before", "After"]);
+  });
+
+  it("takes another machine's minutes for the same ones when their files' lengths differ by a rounding (#328)", () => {
+    // The first files of The Fellowship of the Ring, as the desktop's reader rounds them and as ffprobe does.
+    const desktop = [3_708_921, 4_186_386, 3_402_975, 1_954_615, 1_741_743].map((durationMs) => ({ durationMs }));
+    const server = [3_708_922, 4_186_387, 3_402_975, 1_954_615, 1_741_744].map((durationMs) => ({ durationMs }));
+    const spans = new Map(stretchesOf(desktop).map((x) => [x.startMs, x.endMs]));
+    expect(untranscribed(server, spans)).toEqual([]);
+    // A minute never heard is still missing: its neighbours don't stand for it.
+    const gone = stretchesOf(desktop)[100]!;
+    spans.delete(gone.startMs);
+    expect(untranscribed(server, spans).map((x) => [x.file, x.offset])).toEqual([[gone.file, gone.offset]]);
+    // Nor does a file's last second and a bit stand for the start of the next file.
+    const short = [{ durationMs: 61_001 }, { durationMs: 60_000 }];
+    expect(untranscribed(short, new Map([[0, 60_000], [60_000, 61_001]])).map((x) => x.startMs)).toEqual([61_001]);
+  });
+
+  it("doesn't keep a minute twice when two machines start it a few milliseconds apart (#328)", () => {
+    const server = { spans: new Map([[60_000, 120_000]]), heardBy: new Map([[60_000, "ggml-small-q5_1"]]), said: [{ startMs: 61_000, endMs: 62_000, words: "After", chars: 90 }] };
+    const here = { spans: new Map([[59_998, 119_998]]), heardBy: new Map([[59_998, "ggml-small-q5_1"]]), said: [{ startMs: 60_998, endMs: 61_998, words: "After it", chars: 90 }] };
+    expect(withMinutesOf(server, here)).toEqual(server);
   });
 
   it("is heard in the EPUB's language, else the audiobook's, as two letters", () => {

@@ -1,6 +1,6 @@
 import type { Alignment } from "@ribbon/core/reading/align";
 import type { WordAt } from "@ribbon/core/reading/anchors";
-import { looped, placeStretch, stretchesOf, withoutLoops, type PlacedPhrase, type Said } from "@ribbon/core/reading/transcript";
+import { looped, placeStretch, stretchesOf, untranscribed, withoutLoops, type PlacedPhrase, type Said } from "@ribbon/core/reading/transcript";
 
 /**
  * A book's narration transcribed whole (#152): every minute of it, from the
@@ -81,11 +81,11 @@ export interface Transcription {
  * everything before it kept.
  */
 export async function transcribeWhole(t: Transcription): Promise<"whole" | "stopped" | "failed"> {
-  const all = stretchesOf(t.files);
+  const total = stretchesOf(t.files).length;
   const { transcript } = t;
   for (;;) {
-    const left = all.filter((x) => !transcript.spans.has(x.startMs));
-    t.progress(all.length - left.length, all.length);
+    const left = untranscribed(t.files, transcript.spans);
+    t.progress(total - left.length, total);
     if (left.length === 0) return "whole";
     if (!t.still()) return "stopped";
     const batch = left.slice(0, MINUTES_PER_CALL);

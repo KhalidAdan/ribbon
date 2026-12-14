@@ -2799,8 +2799,8 @@ export class AppController {
   narrationTranscribed(): { done: number; total: number } | null {
     const ctx = this.readingCtx;
     if (!ctx || ctx.book.files.length === 0) return null;
-    const all = stretchesOf(ctx.book.files);
-    return { done: all.filter((x) => ctx.rd.spans.has(x.startMs)).length, total: all.length };
+    const total = stretchesOf(ctx.book.files).length;
+    return { done: total - untranscribed(ctx.book.files, ctx.rd.spans).length, total };
   }
 
   /**
@@ -2933,13 +2933,15 @@ export class AppController {
    * A server's book's transcript, whole, sent to the server in place of what
    * it had (#152): so the TV and every device that downloads it reads along
    * with it. Only the server's admin's devices transcribe its books.
+   * `refused` when the server has read it and won't have it, which sending it
+   * again won't change; `unsent` when it may go another time.
    */
-  private async sendTranscript(o: Opened, book: ScannedBook, rd: ReadingData): Promise<boolean> {
-    if (!o.server || !o.serverAdmin) return false;
+  private async sendTranscript(o: Opened, book: ScannedBook, rd: ReadingData): Promise<"sent" | "refused" | "unsent"> {
+    if (!o.server || !o.serverAdmin) return "unsent";
     const csv = await rowsToBytes(transcriptRows(rd), TRANSCRIPT_FIELDS);
     return o.server.client.putTranscript(serverIdOf(book), csv).then(
-      () => (log.info(`sent the transcript of ${book.book.title} to the server`), true),
-      (e: unknown) => (log.warn(`could not send the transcript of ${book.book.title} to the server:`, describe(e)), false),
+      () => (log.info(`sent the transcript of ${book.book.title} to the server`), "sent"),
+      (e: unknown) => (log.warn(`could not send the transcript of ${book.book.title} to the server:`, describe(e)), e instanceof ServerError && e.status === 422 ? "refused" : "unsent"),
     );
   }
 
@@ -3150,7 +3152,8 @@ export class AppController {
         // Still not there, the server couldn't be asked. There's nothing wrong with the book.
         if (!book) return void this.toTranscribing({ type: "wait" });
         const result = await this.transcribeServerBook(o, book, model, working);
-        if (result === "failed") this.untranscribable.add(next.id);
+        // Refused, its transcript stays here and the books behind it go on: waiting for it would hold them up for good.
+        if (result === "failed" || result === "refused") this.untranscribable.add(next.id);
         if (result === "whole") {
           this.toTranscribing({ type: "whole" });
           this.notify({ what: "reads-along", title: book.book.title, forServer: true });
@@ -3174,7 +3177,7 @@ export class AppController {
    * when it has to wait: the download or the sending failed, which the
    * server being out of reach does, and the book is never given up on for it.
    */
-  private async transcribeServerBook(o: Opened, listed: ScannedBook, model: string, still: () => boolean): Promise<"whole" | "stopped" | "failed" | "retry"> {
+  private async transcribeServerBook(o: Opened, listed: ScannedBook, model: string, still: () => boolean): Promise<"whole" | "stopped" | "failed" | "refused" | "retry"> {
     const serverId = serverIdOf(listed);
     let book: ScannedBook | "no room" | null = listed;
     // Downloaded for transcribing, which nobody asked for: no room for it is said in a note, never asked.
@@ -3186,7 +3189,7 @@ export class AppController {
     if (!book) return "retry";
     if (listed.remote) this.downloadedToTranscribe.add(serverId);
     // A stall or an error leaves it as it is, transcript so far and all, for the next try.
-    let result: "whole" | "stopped" | "failed" | "retry" = "retry";
+    let result: "whole" | "stopped" | "failed" | "refused" | "retry" = "retry";
     try {
       result = await this.hearServerBook(o, book, model, still);
       return result;
@@ -3205,8 +3208,8 @@ export class AppController {
     return o.books.find((b) => b.book.id === book.book.id && b.book.ebook) ?? null;
   }
 
-  /** A server's book, downloaded here, heard whole and sent. `retry` when it's whole and the server couldn't take it. */
-  private async hearServerBook(o: Opened, book: ScannedBook, model: string, still: () => boolean): Promise<"whole" | "stopped" | "failed" | "retry"> {
+  /** A server's book, downloaded here, heard whole and sent. `retry` when it's whole and the server couldn't be sent it, `refused` when the server won't have it. */
+  private async hearServerBook(o: Opened, book: ScannedBook, model: string, still: () => boolean): Promise<"whole" | "stopped" | "failed" | "refused" | "retry"> {
     if (!book.book.ebook) return this.notTranscribed(book, true, "This book has no EPUB beside it.");
     const host = o.lib.host;
     const transcribe = host.speechTranscribe!;
@@ -3250,7 +3253,9 @@ export class AppController {
     // Stopped meanwhile by a reset, or the server gone from the library: kept here, and sent to nobody.
     if (this.transcribing.server.status !== "working" || this.opened.get(o.source.id) !== o) return "stopped";
     // Whole but not sent: kept here, transcript and all, and sent when the server is back.
-    return (await this.sendTranscript(o, book, rd)) ? "whole" : "retry";
+    const sent = await this.sendTranscript(o, book, rd);
+    if (sent === "refused") this.notTranscribed(book, true, "The server didn't accept its transcript.");
+    return sent === "sent" ? "whole" : sent === "refused" ? "refused" : "retry";
   }
 
   /**

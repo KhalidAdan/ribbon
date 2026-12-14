@@ -94,6 +94,17 @@ describe("transcripts on the server", () => {
     expect(record("aligned")).not.toContain("ggml-base-q5_1");
   });
 
+  it("takes one whose minutes start a few milliseconds from where this server counts them, and reads along with it (#328)", async () => {
+    const ours = whole("ggml-small-q5_1");
+    const theirs = { ...ours, spans: new Map([[0, 59_997], [59_997, 69_997]]), heardBy: new Map([[0, "ggml-small-q5_1"], [59_997, "ggml-small-q5_1"]]) };
+    const csv = await rowsToBytes(transcriptRows(theirs), TRANSCRIPT_FIELDS);
+    const put = await server.app.inject({ method: "PUT", url: `/api/books/${book.id}/transcript`, payload: Buffer.from(csv), headers: { authorization: `Bearer ${token}`, "content-type": "text/csv" } });
+    expect(put.statusCode).toBe(204);
+    expect((await get("/api/library/transcripts")).json()).toEqual({ books: [{ id: book.id, title: "The Waygate", done: 2, total: 2 }] });
+    // What the phone and the TV go by.
+    expect(await readAlong()).toMatchObject({ ready: true, transcribed: { done: 2, total: 2 } });
+  });
+
   it("refuses one that isn't whole, a piece of one, and one for a book it hasn't", async () => {
     const put = (csv: string, id = book.id) => server.app.inject({ method: "PUT", url: `/api/books/${id}/transcript`, payload: csv, headers: { authorization: `Bearer ${token}`, "content-type": "text/csv" } });
     const first = "start_ms,end_ms,words,chars,heard_by,word_ms\n0,60000,,,ggml-small-q5_1,\n";
