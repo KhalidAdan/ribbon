@@ -8,6 +8,7 @@ import type { SeriesGroup, SeriesRecord } from "@ribbon/core/series";
 import { ServerError, type ServerClient } from "./client";
 import { bytesToRows, rowsToBytes } from "@ribbon/core/csv";
 import { TRANSCRIPT_FIELDS, transcriptFromRows, transcriptRows, withMinutesOf } from "@ribbon/core/reading/narration";
+import { untranscribed } from "@ribbon/core/reading/transcript";
 
 /** The records kept beside a downloaded book here: what it brought from the server, and what was worked out here. */
 const KEPT = ["chapters", "corrections", "heard", "aligned", "pairing", "loudness", "silence", "settings"];
@@ -325,7 +326,9 @@ export class ServerShelf {
       let bytes = await this.client.file(detail.book.id, `records/${kind}.csv`);
       if (here) {
         const read = async (b: Uint8Array) => transcriptFromRows((await bytesToRows(b)).rows);
-        bytes = await rowsToBytes(transcriptRows(withMinutesOf(await read(bytes), await read(await this.host.readFile(file)))), TRANSCRIPT_FIELDS);
+        const theirs = await read(bytes);
+        // A whole one lacks nothing: whatever minutes this device's has besides are from before the book's files changed order there (file-order.ts).
+        if (untranscribed(detail.files, theirs.spans).length > 0) bytes = await rowsToBytes(transcriptRows(withMinutesOf(theirs, await read(await this.host.readFile(file)))), TRANSCRIPT_FIELDS);
       }
       await this.host.mkdir(this.at(RIBBON_DIR, kind));
       await this.host.writeFile(file, bytes);

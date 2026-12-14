@@ -20,6 +20,14 @@ export function pairingFromRows(rows: readonly Row[]): PairingFix[] {
   return rows.filter((r) => r.text).map((r) => ({ text: r.text!, audioMs: r.audio_ms ? int(r.audio_ms) : null }));
 }
 
+/** The fields of a `pairing/` record, in order. */
+export const PAIRING_FIELDS = ["text", "audio_ms"];
+
+/** Pairings made by hand as their record's rows: each contents entry with its audio chapter's start, or none for "not narrated". */
+export function pairingRows(fixes: readonly PairingFix[]): Row[] {
+  return fixes.map((f) => ({ text: f.text, audio_ms: f.audioMs === null ? "" : String(Math.round(f.audioMs)) }));
+}
+
 /** What the narrator was heard saying at moments of the recording, and where each was found in the text (characters of the reading order). */
 export function heardFromRows(rows: readonly Row[]): { heard: Map<number, string>; anchors: Map<number, number> } {
   const heard = new Map<number, string>();

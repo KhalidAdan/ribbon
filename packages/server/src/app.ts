@@ -21,6 +21,7 @@ import { ComicVine, type Clock } from "./library/comicvine.ts";
 import { booksToPrepare, prepareBooks, type PrepareProgress } from "./library/prepare.ts";
 import { audibleCatalog, booksToDescribe, describeBooks, type DescribeProgress } from "./library/describe.ts";
 import { booksToHydrate, hydrateBooks, type HydrateProgress } from "./library/hydrate.ts";
+import { putFilesInOrder } from "./library/file-order.ts";
 import { booksToPlace, placeBooks, type PlaceProgress } from "./library/place.ts";
 import { libraryApi } from "./library/api.ts";
 import { libraryRoutes } from "./library/routes.ts";
@@ -69,6 +70,8 @@ export async function buildServer(config: ServerConfig, opts: { logger?: boolean
   series.find(books.list(), Date.now());
   const places = new Places(db);
   const imported = await places.importFiles(config.dataDir);
+  // Books whose files play in another order than they were added in are put in it, with everything kept by it (file-order.ts).
+  const inOrder = await putFilesInOrder(config.dataDir, books);
   // Records a book holds that a job writing back an older copy of its record left off its list (book-folder.ts), listed again.
   const relisted = await relistRecords(config.dataDir, books);
   // Comics added before the library listed which way they read, listed as their records say.
@@ -85,6 +88,8 @@ export async function buildServer(config: ServerConfig, opts: { logger?: boolean
   // A proxy on this machine (Caddy, Tailscale Serve) says whether the request came in over HTTPS; anyone else's word for it isn't taken.
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: ["127.0.0.1", "::1"] });
   if (imported > 0) app.log.info(`took ${imported} place records kept in files into the database`);
+  if (inOrder.moved > 0) app.log.info(`put the files of ${inOrder.moved} books in order, with what was kept by the old one moved with them`);
+  if (inOrder.failed.length > 0) app.log.warn(`couldn't put the files of ${inOrder.failed.length} books in order, to try at the next start: ${inOrder.failed.join(", ")}`);
   if (relisted > 0) app.log.info(`listed again the records of ${relisted} books whose record had lost them`);
   if (redrawn > 0) app.log.info(`drew ${redrawn} PDFs again with their pictures: their covers now, their pages when next asked for`);
   if (clothed > 0) app.log.info(`chose the bookcase's cloth for ${clothed} covers made before it was sent with the library`);

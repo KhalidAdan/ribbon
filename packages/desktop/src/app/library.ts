@@ -18,7 +18,7 @@ import { bytesToMatch, matchToBytes, type MatchRecord } from "@ribbon/core/match
 import { bytesToNameRecords, nameRecordsToBytes, type NameRecord } from "./chapternames";
 import { guardWrites } from "./read-only";
 import type { PairingFix } from "@ribbon/core/reading/align";
-import { HEARD_FIELDS, heardFromRows, heardRows, mergeHeard, mergeTranscripts, pairingFromRows, TRANSCRIPT_FIELDS, transcriptFromRows, transcriptRows, type Transcript } from "@ribbon/core/reading/narration";
+import { HEARD_FIELDS, heardFromRows, heardRows, mergeHeard, mergeTranscripts, PAIRING_FIELDS, pairingFromRows, pairingRows, TRANSCRIPT_FIELDS, transcriptFromRows, transcriptRows, type Transcript } from "@ribbon/core/reading/narration";
 import type { PlacedPhrase } from "@ribbon/core/reading/transcript";
 
 /** A position log kept somewhere other than the folder's `.ribbon/positions/`: a Ribbon server's (server/server-log.ts). */
@@ -634,7 +634,7 @@ export class LibraryService {
 
   async writePairing(bookId: string, fixes: readonly PairingFix[]): Promise<void> {
     await this.host.mkdir(this.dir("pairing"));
-    await this.host.writeFile(this.dir("pairing", `${bookId}.csv`), await rowsToBytes(fixes.map((f) => ({ text: f.text, audio_ms: f.audioMs === null ? "" : String(Math.round(f.audioMs)) })), ["text", "audio_ms"]));
+    await this.host.writeFile(this.dir("pairing", `${bookId}.csv`), await rowsToBytes(pairingRows(fixes), PAIRING_FIELDS));
   }
 
   // Edits --------------------------------------------------------------

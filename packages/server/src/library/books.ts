@@ -155,6 +155,11 @@ export class BookIndex {
     return null;
   }
 
+  /** A book's files are in another order now (file-order.ts), and its fingerprint is of them in order: kept, so the same folder added again is known for the book it is. */
+  refingerprint(id: string, fingerprint: string): void {
+    this.db.prepare("UPDATE OR IGNORE book SET fingerprint = ? WHERE id = ?").run(fingerprint, id);
+  }
+
   add(id: string, fingerprint: string, stored: StoredBook, claims: readonly string[], addedBy: string | null, at: number): void {
     const b = stored.book;
     this.db

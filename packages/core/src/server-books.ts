@@ -76,7 +76,7 @@ export type ServerBookDetails = Partial<Pick<Book, "rawTitle" | "subtitle" | "ye
 /** A book in full, as the server sends it for a download (packages/server/src/library/books.ts, `StoredBook`). */
 export interface ServerBookDetail {
   book: { id: string; title: string; author: string; narrator: string; series: string; seriesIndex: number | null; description?: string; isbn?: string; asin?: string; language?: string; publisher?: string; ebook?: string; comic?: string; sizeBytes?: number } & ServerBookDetails;
-  files: { path: string; sizeBytes: number }[];
+  files: { path: string; sizeBytes: number; durationMs: number }[];
   cover: ServerCover | null;
   ebookBytes?: number;
   /** The records that came in with it from its folder, by kind (`chapters`, `heard`, `aligned`, …): served as `records/<kind>.csv`. */
