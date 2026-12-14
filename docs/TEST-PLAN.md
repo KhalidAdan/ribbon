@@ -49,6 +49,9 @@ They are deterministic and tiny. They are never committed.
 - Non-audio files (jpg, nfo, cue, txt) are ignored for grouping but
   `cover.jpg` and `folder.jpg` are captured as cover candidates.
 - Files ordered by disc tag, then track tag, then natural filename.
+- When those tags don't count through the book (a first file on disc 5, an
+  intro on track 0) and every file's name starts with a number of its own,
+  files ordered by those numbers.
 - Files with a disc tag of `0` or missing sort as disc 1.
 - A track tag like `3/22` parses as 3.
 - Hidden files and the `.ribbon` folder are skipped.

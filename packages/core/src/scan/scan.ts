@@ -11,6 +11,7 @@ import { orderKeys, parseNumbered, resolveMetadata, stripUnabridged, withSideFil
 import { folderMarks, readSideFiles } from "./sidefiles";
 import { buildChapters, applyCorrections, rowsToCorrections, type Correction } from "./chapters";
 import { buildParts } from "./parts";
+import { Reorder } from "./reorder";
 import { booksToBytes, bytesToBooks, bytesToChapters, bytesToFiles, chaptersToBytes, filesToBytes, filesToRows, isStale, LIBRARY_DETAIL_COLUMN } from "./records";
 import { bytesToRows, type Row } from "../csv";
 import type { EditValues } from "../edits";
@@ -701,7 +702,9 @@ function buildBook(group: BookGroup, byPath: Map<string, ScannedFile>, records: 
   const cover = group.covers[0]?.relPath ?? files.find((f) => f.coverFile)?.coverFile ?? (extracted ? `${RIBBON_DIR}/covers/${id}.jpg` : "");
 
   let chapters = buildChapters(files);
-  const corrections = records.corrections.get(id) ?? [];
+  const kept = records.corrections.get(id) ?? [];
+  const before = kept.length > 0 ? orderBefore(files, records) : null;
+  const corrections = before ? new Reorder(before, files).corrections(kept) : kept;
   if (corrections.length > 0) chapters = applyCorrections(chapters, corrections, durationMs, files).chapters;
   const parts = buildParts(files);
 
@@ -725,7 +728,18 @@ function buildBook(group: BookGroup, byPath: Map<string, ScannedFile>, records: 
   return pending > 0 ? { book, files, chapters, parts, pending } : { book, files, chapters, parts };
 }
 
-/** Disc, then track, then natural filename. Untracked files sort last only when some files are tracked. */
+/**
+ * The order a book's files play in, and each file's place in it.
+ *
+ * Their tags': disc, then track, then natural filename, with untracked
+ * files last when only some are tracked. But tags can contradict themselves
+ * where the names don't: a book put together from several releases keeps
+ * each one's disc numbers, so its first file says disc 5; an intro named
+ * "00" is track 0, which reads as no track at all, and plays last. So when
+ * the tags don't count through the book (`tagsCount`) and the files' names
+ * do ("01 - Minas Tirith", "02 - The Passing of the Grey Company"), it's the
+ * order of the names.
+ */
 export function orderFiles(files: AudioFile[]): void {
   const anyTrack = files.some((f) => f.track > 0);
   files.sort((a, b) => {
@@ -737,7 +751,64 @@ export function orderFiles(files: AudioFile[]): void {
     }
     return natcompare(a.path, b.path);
   });
+  const numbers = tagsCount(files) ? null : numbersInNames(files);
+  if (numbers) files.sort((a, b) => numbers.get(a)! - numbers.get(b)!);
   files.forEach((f, i) => (f.order = i));
+}
+
+/** Whether files in the order of their tags count through the book: 1, 2, 3, …, each disc from 1 or on from the disc before. */
+function tagsCount(files: readonly AudioFile[]): boolean {
+  return files.every((f, i) => {
+    const last = files[i - 1];
+    return f.track === (last?.track ?? 0) + 1 || (f.track === 1 && f.disc > last!.disc);
+  });
+}
+
+/**
+ * The number each file's name starts with, when those alone put the book in
+ * order: every file has one, no two the same, all in one folder. Null for
+ * any other book: numbers that start again on each disc, discs or stories
+ * in folders of their own, or names that don't all start with a number.
+ */
+function numbersInNames(files: readonly AudioFile[]): Map<AudioFile, number> | null {
+  const numbers = new Map<AudioFile, number>();
+  const folders = new Set<string>();
+  for (const f of files) {
+    const slash = f.path.lastIndexOf("/");
+    const number = f.path.slice(slash + 1).match(/^\s*(\d+)/)?.[1];
+    if (!number || f.part) return null;
+    folders.add(f.path.slice(0, slash + 1));
+    numbers.set(f, Number(number));
+  }
+  return folders.size === 1 && new Set(numbers.values()).size === files.length ? numbers : null;
+}
+
+/** A book's files in the order the last scan kept them, when they play in another now; null when nothing moved. */
+function orderBefore(files: readonly AudioFile[], records: Records): AudioFile[] | null {
+  const before = files.flatMap((f) => records.previous.get(f.path) ?? []).sort((a, b) => a.order - b.order);
+  return before.length === files.length && before.some((f, i) => f.path !== files[i]!.path) ? before : null;
+}
+
+/** What was worked out from a book's narration, kept by its clock: made again, or taken from its server again, when its files change order. */
+const WORKED_OUT = ["heard", "aligned", "silence", "chapters"];
+/** What people set about a book by its clock: moved with its files. */
+const SET_BY_HAND = ["corrections", "pairing"];
+
+/**
+ * A book whose files play in another order than the last scan had them in
+ * (`orderFiles` changed, or their tags did): what's kept beside it by its
+ * clock is for the old order. What was set by hand moves with the files;
+ * what Ribbon worked out is dropped, to be worked out again.
+ */
+async function reorderRecords(host: Host, root: string, book: ScannedBook, before: readonly AudioFile[]): Promise<void> {
+  const reorder = new Reorder(before, book.files);
+  const record = (kind: string) => host.join(root, RIBBON_DIR, kind, `${book.book.id}.csv`);
+  for (const kind of SET_BY_HAND) {
+    const kept = await readIfExists(host, record(kind));
+    const moved = kept && (await reorder.record(kind, kept));
+    if (moved) await host.writeFile(record(kind), moved);
+  }
+  for (const kind of WORKED_OUT) await host.remove(record(kind)).catch(() => undefined);
 }
 
 /**
@@ -927,6 +998,11 @@ function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
 /** Write library.csv, files.csv, ebooks.csv and comics.csv, but only the ones that changed. */
 async function writeRecords(host: Host, root: string, books: readonly ScannedBook[], records: Records, packages: Map<string, EbookPackage>, comicRecords: Map<string, ComicRecord>): Promise<void> {
   const dir = host.join(root, RIBBON_DIR);
+  // Before files.csv says the new order, which is what says they have been moved.
+  for (const b of books) {
+    const before = orderBefore(b.files, records);
+    if (before) await reorderRecords(host, root, b, before);
+  }
   const library = await booksToBytes(books.map((b) => b.book));
   const fileRows: Row[] = [];
   for (const b of books) fileRows.push(...filesToRows(b.book.id, b.files));
@@ -1019,7 +1095,11 @@ function assemble(books: Book[], files: Map<string, AudioFile[]>, chaptersByName
     async function* (source) {
       for await (const book of source) {
         const bookFiles = files.get(book.id) ?? [];
-        const text = chaptersByName.get(`${book.id}.csv`);
+        // In the order they play in now, from the first paint, whatever order the last scan kept; chapters kept in that order aren't its own.
+        const kept = bookFiles.map((f) => f.path);
+        orderFiles(bookFiles);
+        const moved = bookFiles.some((f, i) => f.path !== kept[i]);
+        const text = moved ? undefined : chaptersByName.get(`${book.id}.csv`);
         let chapters: Chapter[] = text ? await bytesToChapters(encoder.encode(text)) : [];
         if (chapters.length === 0) chapters = buildChapters(bookFiles);
         yield { book, files: bookFiles, chapters, parts: buildParts(bookFiles) };

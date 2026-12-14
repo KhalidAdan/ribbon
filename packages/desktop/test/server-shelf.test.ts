@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -35,6 +35,8 @@ describe("a server's shelf on this device", () => {
   let url: string;
   let listed: ServerBook;
   let detail: ServerBookDetail;
+  /** The book's transcript there, as its record. */
+  let transcript = "";
   const asked: string[] = [];
   /** The server's series; null makes it a server from before it kept series. */
   let series: ServerSeries[] | null = null;
@@ -70,8 +72,8 @@ describe("a server's shelf on this device", () => {
     detail = {
       book: { id: SERVER_ID, title: "The Blue Book", author: "Ann Author", narrator: "Nell Narrator", series: "", seriesIndex: null },
       files: [
-        { path: "audio/01.mp3", sizeBytes: sizes[0]! },
-        { path: "audio/02.mp3", sizeBytes: sizes[1]! },
+        { path: "audio/01.mp3", sizeBytes: sizes[0]!, durationMs: 3000 },
+        { path: "audio/02.mp3", sizeBytes: sizes[1]!, durationMs: 3000 },
       ],
       cover,
       // Measured once on the server: a device keeps this rather than measuring the book itself.
@@ -161,6 +163,10 @@ describe("a server's shelf on this device", () => {
       }
       if (at === `/api/books/${SERVER_ID}/files/records/heard.csv`) {
         res.writeHead(200).end("audio_ms,words,chars\n0,In the beginning,\n");
+        return;
+      }
+      if (at === `/api/books/${SERVER_ID}/files/records/aligned.csv`) {
+        res.writeHead(200).end(transcript);
         return;
       }
       if (at === `/api/books/${SERVER_ID}/files/records/corrections.csv`) {
@@ -307,6 +313,32 @@ describe("a server's shelf on this device", () => {
       expect(after.chapters.map((c) => c.title)).toEqual(["One", "Two"]);
     } finally {
       delete detail.book.description;
+      detail.records = ["heard"];
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("takes the server's transcript as it is when it's whole, and adds the minutes heard here only when it isn't", async () => {
+    const root = folder();
+    const shelf = new ServerShelf(new ServerClient(url, TOKEN), nodeHost(), root);
+    const row = (start: number, end: number, words = "") => `${start},${end},${words},,${words ? "" : "ggml-small-q5_1"},`;
+    const csv = (...rows: string[]) => ["start_ms,end_ms,words,chars,heard_by,word_ms", ...rows, ""].join("\n");
+    const said = async () => (await new LibraryService(nodeHost(), root).readAligned("here")).said.map((x) => x.words);
+    mkdirSync(path.join(root, ".ribbon", "aligned"), { recursive: true });
+    // Made here when the files played in another order: its second minute starts where none does now.
+    const here = csv(row(0, 2000), row(100, 900, "said in the old order"), row(2000, 6000), row(2100, 2900, "and this"));
+    detail.records = ["aligned"];
+    try {
+      writeFileSync(path.join(root, ".ribbon", "aligned", "here.csv"), here);
+      transcript = csv(row(0, 3000), row(200, 900, "one"), row(3000, 6000), row(3100, 3900, "two"));
+      await shelf.keepRecords(detail, "here");
+      expect(await said()).toEqual(["one", "two"]);
+
+      writeFileSync(path.join(root, ".ribbon", "aligned", "here.csv"), csv(row(3000, 6000), row(3100, 3900, "heard here")));
+      transcript = csv(row(0, 3000), row(200, 900, "one"));
+      await shelf.keepRecords(detail, "here");
+      expect(await said()).toEqual(["one", "heard here"]);
+    } finally {
       detail.records = ["heard"];
       rmSync(root, { recursive: true, force: true });
     }

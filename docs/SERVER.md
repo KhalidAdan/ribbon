@@ -372,6 +372,13 @@ offered, and the book says what it's waiting for.
   that failed (#152), so it's heard again. A transcript in a
   folder's records isn't carried in. What was heard at chapter starts
   still comes from devices (`POST /api/books/:id/records/heard`), merged.
+- **A book's files are kept in the order they play in**, worked out when
+  it's added (core's `orderFiles`). When the way that's worked out changes,
+  a book added before is put in the new order once, when the server starts,
+  and what's kept by its clock goes with its files: its chapters, silences
+  and transcript, so nothing is transcribed again
+  (`packages/server/src/library/file-order.ts`, #330). A person's place in
+  it is in their devices' logs, and isn't moved.
 - **What a book came without is filled in** from its own files, as a job
   after it's added, and when the server starts for books added before
   (`packages/server/src/library/hydrate.ts`). Its description is its EPUB's
