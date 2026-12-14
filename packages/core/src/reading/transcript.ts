@@ -69,9 +69,26 @@ export interface Stretch {
   offset: number;
 }
 
+/**
+ * How far apart two machines may put the start of the same minute. An MP3
+ * with no header saying how long it is has its length worked out, and the
+ * desktop's reader and the server's ffprobe round that differently: a
+ * millisecond a file, so every minute after the first few files starts a few
+ * milliseconds apart (#328). Two minutes never start this close together:
+ * a file's last stretch is always over a second long.
+ */
+export const SAME_MINUTE_MS = 500;
+
+/** Whether the minute starting at `startMs` is transcribed, by this machine's count of the book or another's. */
+export function hasMinute(spans: ReadonlyMap<number, number>, startMs: number): boolean {
+  if (spans.has(startMs)) return true;
+  for (const start of spans.keys()) if (Math.abs(start - startMs) <= SAME_MINUTE_MS) return true;
+  return false;
+}
+
 /** The stretches of a book's narration not yet transcribed, in order: none when its transcript is whole. */
 export function untranscribed(files: readonly { durationMs: number }[], spans: ReadonlyMap<number, number>): Stretch[] {
-  return stretchesOf(files).filter((x) => !spans.has(x.startMs));
+  return stretchesOf(files).filter((x) => !hasMinute(spans, x.startMs));
 }
 
 /** Every stretch of a book's narration, a minute each from the start of each file, in order. */

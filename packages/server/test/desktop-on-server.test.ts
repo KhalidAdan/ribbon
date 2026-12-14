@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +18,7 @@ import { comicInfoXml, makeComic, makePdf } from "@ribbon/host-node/make-comic";
 import { serverIdOf } from "../../desktop/src/app/server/shelf.ts";
 import type { RibbonServer } from "../src/app.ts";
 import { builtTool } from "../src/config.ts";
+import type { StoredBook } from "../src/library/books.ts";
 import { epub, importAs, makeLibraries, mp3, serverWithAdmin } from "./fixture.ts";
 import { FakeMedia } from "../../desktop/test/support/fake-media.ts";
 
@@ -590,6 +591,27 @@ describe("the desktop on a server", () => {
     // What was being heard comes back, and nothing more is asked or sent.
     expect(asked).toBe(1);
     expect((await transcribed())[0]!.done).toBe(0);
+  }, 60_000);
+
+  it("goes on to the next book when the server won't have one's transcript, and keeps it here (#328)", async () => {
+    await serverWithTools();
+    // The server counts a minute more of this one than the recording has, so no transcript of it is ever whole there.
+    await importAs(server, admin, toldBook("Refused Book", 100));
+    const refused = (await asked<{ books: { id: string }[] }>("/api/library/transcripts")).books[0]!;
+    const file = path.join(dir, "data", "books", refused.id, "book.json");
+    const stored = JSON.parse(readFileSync(file, "utf8")) as StoredBook;
+    stored.files[0]!.durationMs = 150_000;
+    writeFileSync(file, JSON.stringify(stored));
+    // Behind it in line, being longer.
+    await importAs(server, admin, toldBook("Next Book", 220));
+
+    const { app } = await aHearingDesktop();
+
+    await soon(transcribed).toEqual([expect.objectContaining({ title: "Refused Book", done: 0, total: 3 }), expect.objectContaining({ title: "Next Book", done: 4, total: 4 })]);
+    expect(app.getState().notices.filter((n) => n.what === "not-transcribed").map((n) => n.title)).toEqual(["Refused Book"]);
+    // Its transcript isn't thrown away with the download: the server may take it one day.
+    const aligned = await new LibraryService(nodeHost(), root(app)).readAligned(book(app, "Refused Book").book.id);
+    expect([...aligned.spans.keys()].sort((x, y) => x - y)).toEqual([0, 60_000]);
   }, 60_000);
 
   it("transcribes a book that arrives while it's open, as a move brings them", async () => {

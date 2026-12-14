@@ -4,7 +4,7 @@ import type { Chapter } from "../types";
 import { alignBook, byOverlay, type Alignment, type PairingFix } from "./align";
 import type { Anchor } from "./anchors";
 import type { BookText } from "./booktext";
-import { looped, type PlacedPhrase } from "./transcript";
+import { hasMinute, looped, type PlacedPhrase } from "./transcript";
 
 /**
  * What a book's records say about its narration (docs/READING.md, section
@@ -154,7 +154,7 @@ export function withMinutesOf(base: Transcript, more: Transcript): Transcript {
   const spans = new Map(base.spans);
   const heardBy = new Map(base.heardBy);
   const said = [...base.said];
-  const extra = [...more.spans].filter(([start]) => !base.spans.has(start));
+  const extra = [...more.spans].filter(([start]) => !hasMinute(base.spans, start));
   for (const [start, end] of extra) {
     spans.set(start, end);
     const by = more.heardBy.get(start);
