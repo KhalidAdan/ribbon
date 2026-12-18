@@ -136,6 +136,17 @@ The server then writes only to its own disk, so nothing depends on a share
 accepting writes, and the books stay put when the NAS is away. The cost is
 disk space; the host chooses where the data folder lives.
 
+**A book's own folder** (decided): a folder is read as a library, so audio
+files loose at its top are each a book, as they are at the top of anyone's
+shelf. A book in thirty files, its folder added by itself, would be thirty
+books. So the admin can add a folder as one book ("Add a book" in the
+desktop's settings, `POST /api/library/import-book`): the server reads it from the
+folder it's in, as it would if that folder had been added, and walks only
+the book's folder in it (`one-book.ts`). Added again, it's found already
+there, and given the EPUB beside it if it came without one. It has an address
+of its own so that a desktop asking a server from before it is told there's
+no such address, rather than getting a book for every file.
+
 **Never twice** (decided): before copying a book, the server looks it up in
 the book index by what identifies it: its identifiers (ISBN, ASIN) when it
 has them, else a fingerprint of its audio files (their sizes and a hash of

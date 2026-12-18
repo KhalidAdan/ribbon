@@ -1,4 +1,4 @@
-import { ArrowPathIcon, CheckCircleIcon, FolderPlusIcon, PlusIcon, ServerIcon } from "@heroicons/react/16/solid";
+import { ArrowPathIcon, BookOpenIcon, CheckCircleIcon, FolderPlusIcon, PlusIcon, ServerIcon } from "@heroicons/react/16/solid";
 import { clsx } from "clsx";
 import { useEffect, useMemo, useState } from "react";
 import { groupProblems } from "@ribbon/core/problems";
@@ -61,6 +61,7 @@ export function SettingsPane() {
     return m;
   }, [state.books]);
   const described = Object.values(state.about).filter((a) => a.source === "openlibrary").length;
+  const onServer = state.sources.some((s) => s.server);
 
   return (
     <section className="h-full overflow-y-auto quiet-scroll" aria-label="Settings">
@@ -70,9 +71,9 @@ export function SettingsPane() {
             id="settings-folders"
             title="Folders"
             description={
-              state.sources.some((s) => s.server)
+              onServer
                 ? state.canAddFolders
-                  ? "The library is these folders and servers together. A folder you add goes into the server: it copies the books in, and the folder itself is never changed."
+                  ? "The library is these folders and servers together. A folder you add goes into the server: it copies the books in, and the folder itself is never changed. Add a book when the folder is one book’s own, so its files make that one book and not a book each."
                   : "The library is these folders and servers together. The server's admin adds its books."
                 : "The library is these folders and servers together. Books stay where they are; Ribbon keeps its records beside them in a .ribbon folder. Removing a folder here changes nothing on disk."
             }
@@ -86,6 +87,11 @@ export function SettingsPane() {
                 <Button size="sm" variant="ghost" leading={ServerIcon} onClick={() => setConnecting(true)}>
                   Connect to a server
                 </Button>
+                {state.canAddFolders && onServer && (
+                  <Button size="sm" variant="ghost" leading={BookOpenIcon} onClick={() => void c.pickBook()}>
+                    Add a book
+                  </Button>
+                )}
                 {state.canAddFolders && (
                   <Button size="sm" leading={FolderPlusIcon} onClick={() => void c.pickLibrary()}>
                     Add a folder

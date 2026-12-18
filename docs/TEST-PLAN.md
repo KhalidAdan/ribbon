@@ -43,6 +43,9 @@ They are deterministic and tiny. They are never committed.
 
 - Folder with audio files becomes one book with those files.
 - Loose audio file at library root becomes a one-file book.
+- A book's own folder added to a server as a book is read from the folder
+  it's in: its loose files are that one book, and nothing beside it is
+  walked or added (`server/test/import.test.ts`, `desktop-on-server.test.ts`).
 - Nested folders: `Series/Book/*.mp3` groups at `Book`, not `Series`.
 - A folder with both loose audio and subfolders with audio: the loose
   files are one book and each subfolder is its own book.
