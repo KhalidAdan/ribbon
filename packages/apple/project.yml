@@ -11,6 +11,11 @@ options:
     tvOS: "17.0"
     iOS: "17.0"
   createIntermediateGroups: true
+packages:
+  # The bookcase's 3D shelves, a package of their own so other apps can share them (github.com/KhalidAdan/lamplit).
+  Lamplit:
+    url: https://github.com/KhalidAdan/lamplit
+    from: 0.1.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -35,6 +40,8 @@ targets:
         buildPhase: resources
       - path: ../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2
         buildPhase: resources
+    dependencies:
+      - package: Lamplit
     settings:
       base:
         PRODUCT_NAME: Ribbon

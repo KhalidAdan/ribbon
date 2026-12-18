@@ -1,7 +1,7 @@
 # One shelf, two renderers
 
 The desktop's bookcase (three.js, in `src/bookcase3d`) is meant to look like the Apple app's (SceneKit, in
-`packages/apple/Ribbon/Bookcase`). These pages are how that is checked: both draw the same thirty public-domain
+Lamplit, github.com/KhalidAdan/lamplit, which `packages/apple` builds on). These pages are how that is checked: both draw the same thirty public-domain
 books, and the pages set the two pictures side by side.
 
 ```bash

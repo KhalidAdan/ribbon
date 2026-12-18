@@ -38,7 +38,7 @@ interface FrontBoard {
 
 /**
  * The lectern's book: the one you're on, in your hand. It comes spine-on, as it left the shelf, and turns to its
- * cover; it can be turned by hand. The Apple app's is packages/apple/Ribbon/Bookcase/BookInHand.swift.
+ * cover; it can be turned by hand. The Apple app's is Lamplit's Sources/Lamplit/BookInHand.swift (github.com/KhalidAdan/lamplit).
  */
 export class BookInHand {
   readonly scene = new Scene();

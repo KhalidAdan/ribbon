@@ -4,7 +4,7 @@ import { rgb } from "@ribbon/core/bookcase/cloth";
 // The bookcase's light: a lamp-lit study, after Néstor Almendros on Days of Heaven. One believable source, little fill
 // so the scene keeps its depth, muted colour, dark real wood, nothing white fighting the warm lamp. Overhead lamps at
 // 3000 K, chosen by the owner from four moods on 7 November 2026 ("a PI's shelf in a Marlowe book").
-// The Apple app's lamps are in packages/apple/Ribbon/Bookcase/Lamplight.swift; the numbers here are the ones that make
+// The Apple app's lamps are in Lamplit's Sources/Lamplit/Lamplight.swift (github.com/KhalidAdan/lamplit); the numbers here are the ones that make
 // this renderer's picture match that one's, found by measuring the two side by side (tools/shelf-proof).
 
 /** Dark walnut: the case's back, and its boards. */
