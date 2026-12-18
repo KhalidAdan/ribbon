@@ -313,9 +313,17 @@ export class ServerClient {
     await this.send(`/api/people/${encodeURIComponent(personId)}/sign-out`, { method: "POST" });
   }
 
-  /** As the admin: add a folder on the server's machine. The server copies its books in as a job. */
-  async importFolder(folder: string): Promise<ServerJob> {
-    const r = await this.send("/api/library/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folder }) });
+  /**
+   * As the admin: add a folder on the server's machine. The server copies its books in as a job.
+   * `asBook` says the folder is one book's own, so the files loose in it are one book and not a book each:
+   * a server from before it has no such address, and adds nothing.
+   */
+  async importFolder(folder: string, asBook = false): Promise<ServerJob> {
+    const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ folder }) };
+    const r = await this.send(asBook ? "/api/library/import-book" : "/api/library/import", init).catch((e: unknown) => {
+      if (asBook && e instanceof ServerError && e.status === 404) throw new ServerError("The server is from before it could add one book: update it, then add the book again.", 404);
+      throw e;
+    });
     return ((await r.json()) as { job: ServerJob }).job;
   }
 

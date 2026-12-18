@@ -1055,6 +1055,22 @@ export class AppController {
     }
   }
 
+  /**
+   * Ask for a folder that is one book's own and add it to the server: the
+   * audio files loose in it are that one book, where a folder of books would
+   * make each of them a book of its own. A book already there is checked
+   * against the folder as it is now, as adding its folder again does. Only
+   * the server's admin adds one; on this computer alone, a folder added is
+   * a library, and a book's folder is found by adding the folder it's in.
+   */
+  async pickBook(): Promise<void> {
+    const server = this.openedInOrder().find((o) => o.source.server && o.serverAdmin && o.server);
+    if (!server) return;
+    const lastAdded = typeof this.appSettings.lastServerFolder === "string" ? this.appSettings.lastServerFolder : null;
+    const folder = await this.platform.pickFolder(lastAdded);
+    if (folder) await this.addFolderToServer(server, folder, true);
+  }
+
   /** The same as `pickLibrary` without the dialog. */
   addFolder(root: string): Promise<void> {
     return this.addSource(root);
@@ -1958,8 +1974,9 @@ export class AppController {
    * this machine, so the folder has to be at that path on the server's
    * machine too (a network share mounted there at the same place, say). The
    * server only ever reads it. True when every book in it is on the server.
+   * `asBook` says the folder is one book's own (`pickBook`).
    */
-  private async addFolderToServer(o: Opened, folder: string): Promise<boolean> {
+  private async addFolderToServer(o: Opened, folder: string, asBook = false): Promise<boolean> {
     const shelf = o.server;
     if (!shelf) return false;
     const name = sourceName(folder);
@@ -1976,8 +1993,8 @@ export class AppController {
     show(null);
     let job: ServerJob;
     try {
-      job = await shelf.client.importFolder(folder);
-      log.info("adding a folder to the server:", folder, job.id);
+      job = await shelf.client.importFolder(folder, asBook);
+      log.info(asBook ? "adding a book to the server:" : "adding a folder to the server:", folder, job.id);
       let added = 0;
       while (job.state === "waiting" || job.state === "running") {
         await new Promise((r) => setTimeout(r, 1000));

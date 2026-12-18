@@ -77,12 +77,12 @@ describe("the desktop on a server", () => {
     return ((await server.app.inject({ method: "POST", url: `/api/invites/${code}/accept`, payload: { name, password: PASSWORD } })).json() as { token: string }).token;
   };
 
-  /** One device: the whole app with a Ribbon folder of its own, signed in. */
-  const aDesktop = async (name = "admin", opts: { host?: Host; settings?: NonNullable<Platform["appSettings"]>; resets?: boolean } = {}) => {
+  /** One device: the whole app with a Ribbon folder of its own, signed in. A folder asked for is `picks`, when it's given. */
+  const aDesktop = async (name = "admin", opts: { host?: Host; settings?: NonNullable<Platform["appSettings"]>; resets?: boolean; picks?: string } = {}) => {
     const home = mkdtempSync(path.join(dir, "home-"));
     const settings = opts.settings ?? memorySettings();
     // Asked to reset Ribbon's own folder, the person says no, unless `resets`.
-    const platform: Platform = { host: opts.host ?? nodeHost(), pickFolder: async () => null, allowFolder: async () => undefined, fileUrl: (p) => `file:///${p}`, sources: memorySources(), appSettings: settings, home: { path: async () => home, reveal: async () => undefined, reset: async () => !!opts.resets } };
+    const platform: Platform = { host: opts.host ?? nodeHost(), pickFolder: async () => opts.picks ?? null, allowFolder: async () => undefined, fileUrl: (p) => `file:///${p}`, sources: memorySources(), appSettings: settings, home: { path: async () => home, reveal: async () => undefined, reset: async () => !!opts.resets } };
     const app = new AppController(platform);
     await app.boot();
     await app.connectServer(url, name, PASSWORD);
@@ -93,6 +93,43 @@ describe("the desktop on a server", () => {
   const book = (app: AppController, title: string): ScannedBook => app.getState().books.find((b) => b.book.title === title)!;
   const root = (app: AppController) => app.getState().sources.find((s) => s.server)!.root;
   const fileOf = (app: AppController, b: ScannedBook) => path.join(root(app), ...b.files[0]!.path.split("/"));
+
+  it("adds a book's own folder to the server as the one book it is", async () => {
+    // Its files loose in it, as an audiobook in parts often comes: added as a folder of books, each would be a book.
+    const loose = path.join(dir, "loose", "Author Three", "Loose Book");
+    for (const n of ["01", "02", "03"]) mp3(path.join(loose, `${n}.mp3`), { title: `Part ${n}`, album: "Loose Book", artist: "Author Three" });
+    await stocked();
+    const { app, settings } = await aDesktop("admin", { picks: loose });
+
+    await app.pickBook();
+
+    await soon(() => app.getState().books.map((b) => b.book.title).sort()).toEqual(["Long Book", "Loose Book", "Red Book"]);
+    const stored = JSON.parse(readFileSync(path.join(dir, "data", "books", serverIdOf(book(app, "Loose Book"))!, "book.json"), "utf8")) as StoredBook;
+    expect(stored.files.map((f) => f.path)).toEqual(["audio/01.mp3", "audio/02.mp3", "audio/03.mp3"]);
+    expect(server.books.count()).toBe(3);
+    // The next folder asked for starts from this one.
+    expect((await settings.read()).lastServerFolder).toBe(loose);
+    expect(app.getState().error).toBeNull();
+    app.destroy();
+  }, 60_000);
+
+  it("asking a server from before it could add one book, says so and adds nothing", async () => {
+    const loose = path.join(dir, "loose", "Author Three", "Loose Book");
+    for (const n of ["01", "02"]) mp3(path.join(loose, `${n}.mp3`), { title: `Part ${n}`, album: "Loose Book", artist: "Author Three" });
+    await stocked();
+    const { app } = await aDesktop("admin", { picks: loose });
+    // A server from before it has no such address.
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string | URL | Request, init?: RequestInit) =>
+      String(url).endsWith("/api/library/import-book") ? Promise.resolve(Response.json({ error: "Not Found" }, { status: 404 })) : fetched(url, init),
+    );
+
+    await app.pickBook();
+
+    expect(app.getState().error).toMatch(/The server is from before it could add one book: update it/);
+    expect(server.books.count()).toBe(2);
+    app.destroy();
+  }, 60_000);
 
   it("downloads a book whole, with what the server worked out about it", async () => {
     await stocked();

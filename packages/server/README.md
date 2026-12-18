@@ -299,6 +299,15 @@ curl "$RIBBON_URL/api/jobs/<job id>" -H "authorization: Bearer <your token>"
 
 A book already on the server, by its files or its ISBN or ASIN, is skipped.
 
+A folder is read as a folder of books, so audio files loose in it are each a
+book. When the folder is one book's own, its files loose in it, add it as a
+book, and they're that one book:
+
+```bash
+curl -X POST "$RIBBON_URL/api/library/import-book" -H "authorization: Bearer <your token>" \
+  -H "content-type: application/json" -d '{"folder": "/srv/audiobooks/Some Author/Some Book"}'
+```
+
 ## How the library reads along
 
 Signed in as the admin, every book with text and narration, and how it reads

@@ -1,5 +1,5 @@
 import type { ComicPanels } from "./panels.ts";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import path from "node:path";
 import { nodeHost } from "@ribbon/host-node/node";
 import { signedIn, type Auth } from "../auth.ts";
@@ -38,8 +38,8 @@ export function inTranscribingOrder<T extends { done: number; total: number }>(b
 }
 
 /**
- * The admin's side of the library: adding a folder of books, following the
- * job that does it, deleting a book, editing a book's details for everyone
+ * The admin's side of the library: adding a folder of books, or one book's
+ * own folder (`POST /api/library/import-book`), following the job that does it, deleting a book, editing a book's details for everyone
  * (`PUT /api/books/:id/edits`, its fields as edited, a cover chosen for
  * it, and its read-along turned off or back on), and making, changing and deleting a
  * series (`POST /api/series`, `PUT` and `DELETE /api/series/:id`, each with
@@ -53,7 +53,10 @@ export function libraryRoutes(
 ): void {
   const host = nodeHost();
 
-  app.post<{ Body: { folder?: unknown } }>("/api/library/import", async (request, reply) => {
+  // Adding a folder of books, or a folder that is one book's own (`asBook`): its files loose in it one book, not a book
+  // each (importer.ts). The book's has an address of its own, so a desktop that asks a server from before it is told the
+  // address isn't there, and nothing is added, rather than the server making a book of every file.
+  const importing = (asBook: boolean) => async (request: FastifyRequest<{ Body: { folder?: unknown } }>, reply: FastifyReply) => {
     const me = await signedIn(deps.auth, request);
     if (!me) return reply.code(401).send({ error: "Sign in first." });
     if (me.role !== "admin") return reply.code(403).send({ error: "Only the admin can add books." });
@@ -84,7 +87,7 @@ export function libraryRoutes(
             ebooks = progress.ebooks;
             deps.events.toEveryone({ type: "books", data: { ebooks } });
           }
-        });
+        }, { asBook });
         // What the folder knew of their places is theirs now, on every device they have.
         if (done.places > 0) deps.events.toPerson(me.id, { type: "places", data: {} });
         // The new books join the series they belong to, or make new ones.
@@ -104,7 +107,9 @@ export function libraryRoutes(
       me.id,
     );
     return reply.code(202).send({ job });
-  });
+  };
+  app.post("/api/library/import", importing(false));
+  app.post("/api/library/import-book", importing(true));
 
   // Deleting a book: its files go from here, and from every device that downloaded it as each hears (the library answer lists it as deleted). Everyone's places in it stay theirs.
   app.delete<{ Params: { id: string } }>("/api/books/:id", async (request, reply) => {

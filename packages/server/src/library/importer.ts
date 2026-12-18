@@ -16,6 +16,7 @@ import { audioFingerprint, fileFingerprint } from "./fingerprint.ts";
 import { COMIC_FILE, DRAWING, PDF_FILE, cbrIntoBook, checkCbr, comicPath, isCbr, listPages, listPdfPages, pageToFile, pdfPageToFile } from "./comic.ts";
 import { isPdfFile } from "@ribbon/core/comic/pages";
 import { neverWrites } from "./never-writes.ts";
+import { onlyTheBook } from "./one-book.ts";
 
 export type { ImportProgress };
 
@@ -43,12 +44,20 @@ export const SPARE_BYTES = 1024 ** 3;
  * given the one beside it in the folder now. Either way, the person adding
  * the folder's places in the book come in with it. The folder itself is
  * only ever read.
+ *
+ * `asBook` says the folder is one book's own: it's read from the folder it
+ * sits in (one-book.ts), so the files loose in it are that one book and not
+ * a book each.
  */
-export async function importFolder(ctx: ImportContext, folder: string, report: (progress: ImportProgress) => void): Promise<ImportProgress> {
-  const root = path.resolve(folder);
-  const progress: ImportProgress = { folder: root, found: 0, added: 0, skipped: 0, ebooks: 0, failed: 0, places: 0, current: null, notes: [] };
-  if (!(await stat(root).catch(() => null))?.isDirectory()) throw new Error(`There's no folder at ${root}.`);
-  const host = neverWrites(ctx.host, root);
+export async function importFolder(ctx: ImportContext, folder: string, report: (progress: ImportProgress) => void, opts: { asBook?: boolean } = {}): Promise<ImportProgress> {
+  const picked = path.resolve(folder);
+  const progress: ImportProgress = { folder: picked, found: 0, added: 0, skipped: 0, ebooks: 0, failed: 0, places: 0, current: null, notes: [] };
+  if (!(await stat(picked).catch(() => null))?.isDirectory()) throw new Error(`There's no folder at ${picked}.`);
+  // A whole drive has no folder above it to be read from: it's read as a folder of books.
+  const asBook = !!opts.asBook && path.dirname(picked) !== picked;
+  const root = asBook ? path.dirname(picked) : picked;
+  const readOnly = neverWrites(ctx.host, root);
+  const host = asBook ? onlyTheBook(readOnly, path.basename(picked)) : readOnly;
   const scan = await scanLibrary(host, root, { write: false });
   const books = scan.books.filter((b) => !b.pending);
   progress.found = books.length;

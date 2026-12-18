@@ -252,3 +252,60 @@ describe("adding a folder again, with an EPUB beside a book already on the serve
     expect(existsSync(path.join(folder, ".ribbon"))).toBe(false);
   });
 });
+
+// A book's own folder, its files loose in it, added by itself: read as a
+// folder of books it would be a book a file; added as a book, it's the one
+// book it is, as it would be from the folder it's in. Nothing else in that
+// folder is added, and nothing anywhere is written.
+describe("adding a book's own folder", () => {
+  let dir: string;
+  let book: string;
+  let server: RibbonServer;
+  let admin = "";
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "ribbon-import-book-"));
+    const author = path.join(dir, "shelf", "Author Three");
+    book = path.join(author, "Loose Book");
+    for (const [n, title] of [["01", "Part one"], ["02", "Part two"], ["03", "Part three"]] as const) mp3(path.join(book, `${n}.mp3`), { title, album: "Loose Book", artist: "Author Three" });
+    mp3(path.join(author, "Other Book", "01.mp3"), { title: "Other Book", album: "Other Book", artist: "Author Three" });
+    ({ server, admin } = await serverWithAdmin(dir));
+  }, 60_000);
+  afterAll(async () => {
+    await server.app.close();
+    server.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("as a folder of books, is a book for each file loose in it", async () => {
+    const dataDir = path.join(dir, "as-a-folder");
+    const db = openDatabase(dataDir);
+    const done = await importFolder({ host: nodeHost(), dataDir, index: new BookIndex(db), addedBy: null }, book, () => undefined);
+    expect(done).toMatchObject({ found: 3, added: 3, failed: 0 });
+    db.close();
+  });
+
+  it("as a book, is the one book its files make, in their order, and nothing beside it", async () => {
+    const { status, job } = await importAs(server, admin, book, true);
+    expect(status).toBe(202);
+    expect(job.state).toBe("done");
+    expect(job.progress).toMatchObject({ folder: book, found: 1, added: 1, skipped: 0, failed: 0 });
+    expect(server.books.count()).toBe(1);
+    const [id] = readdirSync(path.join(dir, "data", "books"));
+    const stored = JSON.parse(readFileSync(path.join(dir, "data", "books", id!, "book.json"), "utf8")) as StoredBook;
+    expect(stored.book).toMatchObject({ title: "Loose Book", author: "Author Three" });
+    expect(stored.files.map((f) => f.path)).toEqual(["audio/01.mp3", "audio/02.mp3", "audio/03.mp3"]);
+  });
+
+  it("added again, is found already there", async () => {
+    const { job } = await importAs(server, admin, book, true);
+    expect(job.progress).toMatchObject({ found: 1, added: 0, skipped: 1, failed: 0 });
+    expect(job.progress.notes).toEqual(["Loose Book: already on the server."]);
+    expect(server.books.count()).toBe(1);
+  });
+
+  it("leaves the book's folder and the one it's in exactly as they were", () => {
+    expect(readdirSync(book).sort()).toEqual(["01.mp3", "02.mp3", "03.mp3"]);
+    expect(readdirSync(path.dirname(book)).sort()).toEqual(["Loose Book", "Other Book"]);
+  });
+});

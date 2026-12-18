@@ -73,9 +73,9 @@ export async function serverWithAdmin(dir: string, config: Partial<ServerConfig>
   return { server, admin: (joined.json() as { token: string }).token };
 }
 
-/** Add a folder as the admin and wait for the job to finish. */
-export async function importAs(server: RibbonServer, token: string, folder: string) {
-  const started = await server.app.inject({ method: "POST", url: "/api/library/import", payload: { folder }, headers: { authorization: `Bearer ${token}` } });
+/** Add a folder as the admin, or as one book's own folder (`asBook`), and wait for the job to finish. */
+export async function importAs(server: RibbonServer, token: string, folder: string, asBook = false) {
+  const started = await server.app.inject({ method: "POST", url: asBook ? "/api/library/import-book" : "/api/library/import", payload: { folder }, headers: { authorization: `Bearer ${token}` } });
   const { job } = started.json() as { job: { id: string } };
   await server.jobs.idle("work");
   const done = await server.app.inject({ method: "GET", url: `/api/jobs/${job.id}`, headers: { authorization: `Bearer ${token}` } });
