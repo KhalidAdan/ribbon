@@ -9,6 +9,12 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.57.0",
+    points: [
+      "Add a book, in Settings beside Add a folder: a folder that is one book's own goes onto the server as that one book. Added as a folder, each audio file loose in it became a book of its own, so an audiobook in thirty MP3s became thirty books.",
+    ],
+  },
+  {
     version: "0.56.2",
     points: [
       "Books play their chapters in the right order when their files are tagged wrong: a book put together from several releases, like The Two Towers and The Return of the King, and an intro that played at the end. Read along follows them all the way through.",
