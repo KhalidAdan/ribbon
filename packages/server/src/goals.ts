@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
+import { newerPace, type Pace } from "@ribbon/core/pace";
 import { stillHereStands, type StillHere } from "@ribbon/core/still-here";
 
 /** Each person's daily goal (packages/core/src/goal.ts), in the database: the one chosen later stands. */
@@ -20,6 +21,37 @@ export class Goals {
       this.db
         .prepare("INSERT INTO person_goal (person_id, minutes, chosen_at) VALUES (?, ?, ?) ON CONFLICT (person_id) DO UPDATE SET minutes = excluded.minutes, chosen_at = excluded.chosen_at")
         .run(personId, goal.minutes, goal.chosenAt);
+    }
+    return stands;
+  }
+}
+
+/** Each person's paces (packages/core/src/pace.ts), in the database: one a book, the one chosen later standing. */
+export class Paces {
+  constructor(private readonly db: DatabaseSync) {}
+
+  /** The person's paces, the ones taken off too, so a device that kept one hears it was taken off. */
+  of(personId: string): Pace[] {
+    const rows = this.db.prepare("SELECT book_id, finish_by, days, chosen_at, ended FROM person_pace WHERE person_id = ? ORDER BY finish_by, book_id").all(personId);
+    return rows.map((r) => ({
+      bookId: String(r.book_id),
+      finishBy: String(r.finish_by),
+      days: String(r.days).split(",").map(Number),
+      chosenAt: String(r.chosen_at),
+      ...(Number(r.ended) ? { ended: true } : {}),
+    }));
+  }
+
+  /** Keep a pace a device chose, unless the one kept for that book was chosen later. The pace that stands. */
+  choose(personId: string, pace: Pace): Pace {
+    const kept = this.of(personId).find((p) => p.bookId === pace.bookId);
+    const stands = kept ? newerPace(kept, pace) : pace;
+    if (stands === pace) {
+      this.db
+        .prepare(
+          "INSERT INTO person_pace (person_id, book_id, finish_by, days, chosen_at, ended) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, book_id) DO UPDATE SET finish_by = excluded.finish_by, days = excluded.days, chosen_at = excluded.chosen_at, ended = excluded.ended",
+        )
+        .run(personId, pace.bookId, pace.finishBy, pace.days.join(","), pace.chosenAt, pace.ended ? 1 : 0);
     }
     return stands;
   }

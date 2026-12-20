@@ -22,6 +22,7 @@ import { splitPeople } from "@ribbon/core/scan/sidefiles";
 import { onlyRead, pagesKind, pagesLabel } from "@ribbon/core/kind";
 import { issuesText } from "@ribbon/core/comic-name";
 import { comicLabelIn, coverDateText, creditLines, dayText, namesText } from "./comic-details";
+import { keepsPace, PaceDialog, PaceOnPage } from "./Pace";
 
 /**
  * One book's page: the cover, the title in the book's own serif, where
@@ -51,6 +52,8 @@ export function ReaderPage() {
   const [tone, setTone] = useState<Tone>(NEUTRAL_TONE);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pacing, setPacing] = useState(false);
+  const hasPace = useAppState((s) => s.paces.some((p) => p.bookId === state.bookId && !p.ended));
 
   // Every series the book is in, the one you came from first: that one is listed and stepped through.
   const inSeries = useMemo(() => (book ? c.seriesOfBook(book.book.id) : []), [c, book, state.books, state.sources, state.series, state.seriesKey]);
@@ -245,6 +248,7 @@ export function ReaderPage() {
                 items={[
                   me.finished ? { label: "Mark as not finished", onSelect: () => void c.markUnfinished(book.book.id) } : { label: "Mark as finished", onSelect: () => void c.markFinished(book.book.id) },
                   ...(me.started && !me.finished && !toRead ? [{ label: "Start again from the beginning", onSelect: () => void c.listenAgain(book.book.id) }] : []),
+                  ...(keepsPace(book) && !me.finished ? [{ label: hasPace ? "Change the pace…" : "Finish by…", onSelect: () => setPacing(true) }] : []),
                   { label: "Edit details and cover…", onSelect: () => c.openEditBook(book.book.id) },
                   ...(next && series ? [{ label: `Open the next book, ${next.book.title}`, onSelect: () => c.openReader(next.book.id, series.key) }] : []),
                   ...(series ? [{ label: "Change the series…", onSelect: () => c.openSeriesSetup(series.key) }] : [{ label: "Make a series…", onSelect: () => c.openNewSeries() }]),
@@ -305,6 +309,9 @@ export function ReaderPage() {
                 <div className="h-5 shrink-0" />
               </Dialog>
             </div>
+
+            {keepsPace(book) && <PaceOnPage book={book} onChange={() => setPacing(true)} />}
+            {keepsPace(book) && <PaceDialog book={book} open={pacing} onClose={() => setPacing(false)} />}
 
             <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 sm:grid-cols-4">
               {facts.map((f) => (

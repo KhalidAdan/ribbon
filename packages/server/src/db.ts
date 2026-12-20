@@ -292,6 +292,21 @@ CREATE TABLE IF NOT EXISTS person_goal (
   chosen_at TEXT NOT NULL
 );
 
+-- A person's paces (packages/core/src/pace.ts): a day to finish a book by, one a book, the same on every
+-- device; the one chosen later stands. A pace taken off is kept, ended, so taking it off wins everywhere.
+CREATE TABLE IF NOT EXISTS person_pace (
+  person_id TEXT NOT NULL,
+  book_id TEXT NOT NULL,
+  -- The day to finish by, on the person's own calendar: 2027-03-14.
+  finish_by TEXT NOT NULL,
+  -- The days of the week that count, 1 Monday to 7 Sunday, comma separated.
+  days TEXT NOT NULL,
+  -- When it was chosen, ISO, on whichever device chose it.
+  chosen_at TEXT NOT NULL,
+  ended INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (person_id, book_id)
+);
+
 -- A person's Still here? (packages/core/src/still-here.ts): the minutes a book plays on with nobody there before it
 -- pauses, the same on every device; the one chosen later stands. None kept, the server's default.
 CREATE TABLE IF NOT EXISTS person_still_here (
