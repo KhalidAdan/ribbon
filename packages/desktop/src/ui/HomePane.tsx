@@ -20,13 +20,15 @@ import { BookcaseInvitation } from "./BookcaseInvitation";
 import { ReadOnlyNotice } from "./ReadOnlyNotice";
 import { BookCover, CoverRow, SeriesCover } from "./shelf-cards";
 import { seriesStanding } from "./SeriesPage";
+import { PacesToday } from "./Pace";
 
 /** How many covers a row of Home holds before See all. */
 const ROW = 12;
 
 /**
  * Home (docs/NAVIGATION.md): what to read or hear now. The book you're in,
- * large, with one button to carry on; then the rest of what you're in the
+ * large, with one button to carry on; then today's share of each pace that's
+ * on (ui/Pace.tsx, docs/STUDY.md); then the rest of what you're in the
  * middle of, the next book of each series you've started, the series
  * themselves, and what came in lately, each a row of covers. At the foot,
  * the way into the bookcase.
@@ -96,6 +98,8 @@ export function HomePane() {
         ) : (
           <>
             {hero && <Hero book={hero.b} progress={hero.p} playing={current === hero.b.book.id && state.playing} />}
+
+            <PacesToday />
 
             {rest.length > 0 && (
               <CoverRow id="continue-title" title="Continue" description={inProgress.length === 2 ? "One more book in progress." : `${inProgress.length - 1} more books in progress, most recent first.`} seeAll={inProgress.length - 1 > ROW ? { label: "See all", onClick: () => c.showBooksWhere({ standing: ["started"] }, "listened") } : undefined}>

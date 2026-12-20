@@ -1,5 +1,6 @@
 import { panelsFrom, type Panel } from "@ribbon/core/comic/panels";
 import type { DailyGoal } from "@ribbon/core/goal";
+import { asPace, type Pace } from "@ribbon/core/pace";
 import type { StillHere } from "@ribbon/core/still-here";
 import type { DeviceInfo, LogRecord } from "@ribbon/core/poslog";
 import type { EditValues } from "@ribbon/core/edits";
@@ -278,6 +279,18 @@ export class ServerClient {
   async chooseGoal(goal: DailyGoal): Promise<DailyGoal> {
     const r = await this.send("/api/goal", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(goal) });
     return ((await r.json()) as { goal: DailyGoal }).goal;
+  }
+
+  /** The person's paces, as the server keeps them, the ones taken off too (packages/core/src/pace.ts). */
+  async paces(): Promise<Pace[]> {
+    const { paces } = (await (await this.get("/api/paces")).json()) as { paces: unknown[] };
+    return paces.map(asPace).filter((p): p is Pace => p !== null);
+  }
+
+  /** Choose a pace for a book, or take it off: the server keeps it unless one was chosen later for that book, and answers with the one that stands. */
+  async choosePace(pace: Pace): Promise<Pace | null> {
+    const r = await this.send("/api/paces", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(pace) });
+    return asPace(((await r.json()) as { pace: unknown }).pace);
   }
 
   /** The person's Still here?, as the server keeps it, or its own default (packages/core/src/still-here.ts). */

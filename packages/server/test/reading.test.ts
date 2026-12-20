@@ -155,6 +155,25 @@ describe("reading on a device that keeps no log", () => {
     expect((await server.app.inject({ method: "GET", url: "/api/goal" })).statusCode).toBe(401);
   });
 
+  it("keeps the person's paces, one a book, the one chosen later standing, and the ones taken off", async () => {
+    const put = (payload: object) => server.app.inject({ method: "PUT", url: "/api/paces", payload, headers: { authorization: `Bearer ${token}` } });
+    const pace = { bookId: "slow", finishBy: "2027-03-14", days: [1, 3, 5], chosenAt: "2026-12-20T10:00:00.000Z" };
+    expect((await get("/api/paces")).json()).toEqual({ paces: [] });
+    expect((await put(pace)).json()).toEqual({ pace });
+    // Chosen earlier, on a device that hadn't heard, it doesn't undo it.
+    expect((await put({ ...pace, finishBy: "2027-01-01", chosenAt: "2026-12-19T10:00:00.000Z" })).json()).toEqual({ pace });
+    const other = { bookId: "other", finishBy: "2027-01-31", days: [1, 2, 3, 4, 5, 6, 7], chosenAt: "2026-12-20T11:00:00.000Z" };
+    await put(other);
+    expect((await get("/api/paces")).json()).toEqual({ paces: [other, pace] });
+    // Taken off later, it stays taken off, and says so.
+    const off = { ...pace, chosenAt: "2026-12-21T10:00:00.000Z", ended: true };
+    expect((await put(off)).json()).toEqual({ pace: off });
+    expect((await get("/api/paces")).json()).toEqual({ paces: [other, off] });
+    expect((await put({ ...pace, days: [] })).statusCode).toBe(400);
+    expect((await put({ ...pace, finishBy: "March" })).statusCode).toBe(400);
+    expect((await server.app.inject({ method: "GET", url: "/api/paces" })).statusCode).toBe(401);
+  });
+
   it("keeps the person's Still here?, the server's default until they choose, the one chosen later standing", async () => {
     const put = (payload: object) => server.app.inject({ method: "PUT", url: "/api/still-here", payload, headers: { authorization: `Bearer ${token}` } });
     expect((await get("/api/still-here")).json()).toEqual({ stillHere: { minutes: 45, chosenAt: null } });

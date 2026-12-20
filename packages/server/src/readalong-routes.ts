@@ -4,6 +4,7 @@ import { nowIso } from "@ribbon/core/position";
 import { bookmarksOf, highlightId, highlightsOf, markFields, markId } from "@ribbon/core/bookmarks";
 import { claimsFor, mergeById, mergePlaces, mergeTextPlaces, nextSeq, ribbonClaim, textClaim, textClaimsFor, type DeviceInfo, type LogRecord, type MarkRecord, type ReadingRecord, type ReadRecord, type SessionRecord, type Why } from "@ribbon/core/poslog";
 import { goalToday } from "@ribbon/core/goal";
+import { asPace } from "@ribbon/core/pace";
 import { readAfter } from "@ribbon/core/listen-through";
 import { readingStandingOf, standingOf } from "@ribbon/core/progress";
 import { lastSpeed } from "@ribbon/core/settings";
@@ -18,7 +19,7 @@ import { pageAt, pageLocator, pageProgress } from "@ribbon/core/comic/session";
 import type { Bookmark, Highlight } from "@ribbon/core/types";
 import { signedIn, type Auth } from "./auth.ts";
 import type { Events } from "./events.ts";
-import type { Goals, StillHereChoices } from "./goals.ts";
+import type { Goals, Paces, StillHereChoices } from "./goals.ts";
 import { sendRevalidated, storedBook } from "./library/api.ts";
 import type { BookIndex, ListedBook, StoredBook } from "./library/books.ts";
 import type { Mp3Frames } from "./library/frames.ts";
@@ -105,6 +106,9 @@ export interface BookPlace {
  *   standing (packages/core/src/goal.ts); and today against it, on the
  *   device's own days: the time so far, whether it's met, and the days in a
  *   row it was.
+ * - `GET /api/paces` and `PUT /api/paces`: the person's paces, a day to
+ *   finish a book by, one a book, the one chosen later standing
+ *   (packages/core/src/pace.ts); the ones taken off too.
  * - `GET /api/still-here` and `PUT /api/still-here`: the person's Still
  *   here?, the minutes a book plays on with nobody there before it pauses,
  *   the same on every device, the one chosen later standing; the server's
@@ -128,7 +132,7 @@ export interface BookPlace {
  *   Never cached, and never in the library answer, which stays the same
  *   while people listen.
  */
-export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books: BookIndex; places: Places; goals: Goals; stillHere: StillHereChoices; events: Events; readAlongs: ReadAlongs; search: SearchIndex; frames: Mp3Frames; dataDir: string }): void {
+export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books: BookIndex; places: Places; goals: Goals; paces: Paces; stillHere: StillHereChoices; events: Events; readAlongs: ReadAlongs; search: SearchIndex; frames: Mp3Frames; dataDir: string }): void {
   /** Time spent with books, listening and reading, from a person's log: what the Stats and the goal count. */
   const spentBy = (personId: string) => deps.places.records(personId).filter((r): r is SessionRecord | ReadingRecord => r.k === "session" || r.k === "reading");
 
@@ -500,6 +504,21 @@ export function readAlongRoutes(app: FastifyInstance, deps: { auth: Auth; books:
       return reply.code(400).send({ error: "Send the minutes a day (0 is off), and when it was chosen (chosenAt), if not now." });
     }
     return { goal: deps.goals.choose(me.id, { minutes: minutes as number, chosenAt: new Date(at).toISOString() }) };
+  });
+
+  app.get("/api/paces", async (request, reply) => {
+    const me = await signedIn(deps.auth, request);
+    if (!me) return reply.code(401).send({ error: "Sign in first." });
+    reply.header("cache-control", "no-store");
+    return { paces: deps.paces.of(me.id) };
+  });
+
+  app.put<{ Body: unknown }>("/api/paces", async (request, reply) => {
+    const me = await signedIn(deps.auth, request);
+    if (!me) return reply.code(401).send({ error: "Sign in first." });
+    const pace = asPace(request.body);
+    if (!pace) return reply.code(400).send({ error: "Send a pace: the bookId, the day to finish by (finishBy, 2027-03-14), the days that count (days, 1 Monday to 7 Sunday), when it was chosen (chosenAt), and ended when it's taken off." });
+    return { pace: deps.paces.choose(me.id, pace) };
   });
 
   app.get("/api/still-here", async (request, reply) => {

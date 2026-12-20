@@ -21,7 +21,9 @@ import { isReadOnly } from "./read-only";
 import { applyEdits, changedFields, diffEdits, readAlongOff, sharedEdits, switchText, type BookEdits, type EditField, type EditValues } from "@ribbon/core/edits";
 import { DEFAULT_VIEW, parseView, type LibraryFilter, type LibraryView, type SortKey } from "@ribbon/core/view";
 import { claimsFor, mergeById, textClaim, textClaimsFor, withoutCleared, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
-import { finishedByRead, openRead } from "@ribbon/core/stats";
+import { finishedByRead, openRead, readsOf, spentOn } from "@ribbon/core/stats";
+import { asPace, dayStartPlace, livePaces, loadOf, mergePaces, newerPace, paceToday, paceStretchesOf, recordingForPace, textForPace, type Load, type Pace, type PaceBook, type PaceToday } from "@ribbon/core/pace";
+import { readingStandingOf, standingOf } from "@ribbon/core/progress";
 import { goalToday, GoalWatch, newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
 import { STILL_HERE_MINUTES, stillHereStands, StillHereWatch, type StillHere } from "@ribbon/core/still-here";
 import { chaptersUrl, parseChapters, type LookedUp, type Region } from "@ribbon/core/audnexus";
@@ -112,7 +114,7 @@ const READING_IDLE_MS = 5 * 60_000;
 const READING_LINGER_MS = 60_000;
 /** A stretch of listening or reading shorter than this isn't kept. */
 const STRETCH_MIN_MS = 30_000;
-/** How often today is checked against the daily goal. */
+/** How often today is checked against the daily goal, and each pace's share for today worked out again (core/pace.ts). */
 const GOAL_CHECK_MS = 15_000;
 /** How often a book playing is checked for nobody being there (Still here?). */
 const STILL_HERE_CHECK_MS = 20_000;
@@ -316,6 +318,12 @@ export type Notice =
 /** Each kind of a union without its `id`: what's given before it's numbered. */
 type Unnumbered<T> = T extends unknown ? Omit<T, "id"> : never;
 
+/** A pace that's on, and where it stands today (core/pace.ts). */
+export interface PaceDay {
+  pace: Pace;
+  today: PaceToday;
+}
+
 export interface AppState {
   /** Where the app is: worked out from its folders, never set (core/lifecycle.ts, `phaseOf`). */
   phase: Phase;
@@ -391,6 +399,13 @@ export interface AppState {
   goal: DailyGoal;
   /** The goal just met, while its note shows (ui/GoalMet.tsx): the minutes, and the days in a row. */
   goalMet: { minutes: number; streakDays: number } | null;
+  /**
+   * The person's paces (core/pace.ts), a day to finish a book by, one a book, the ones taken off too:
+   * this machine's, merged with each server's, the one chosen later standing.
+   */
+  paces: Pace[];
+  /** Today's share of each pace that's on, soonest finish first, worked out as the goal is checked (ui/PacesToday.tsx). */
+  pacesToday: PaceDay[];
   /**
    * The person's Still here? (core/still-here.ts): the minutes a book plays on with nobody touching the computer
    * before it pauses; this machine's, or a server's chosen later, or the server's default.
@@ -745,6 +760,8 @@ export class AppController {
       theEnd: null,
       goal: NO_GOAL,
       goalMet: null,
+      paces: [],
+      pacesToday: [],
       stillHere: { minutes: STILL_HERE_MINUTES, chosenAt: null },
       stillHereAsked: null,
       namedChapters: {},
@@ -978,6 +995,7 @@ export class AppController {
       const kept = this.appSettings.dailyGoal as Partial<DailyGoal> | undefined;
       if (kept && typeof kept.minutes === "number") this.set({ goal: { minutes: kept.minutes, chosenAt: typeof kept.chosenAt === "string" ? kept.chosenAt : null } });
       this.goalWatch = new GoalWatch(typeof this.appSettings.goalCelebrated === "number" ? this.appSettings.goalCelebrated : null);
+      if (Array.isArray(this.appSettings.paces)) this.set({ paces: this.appSettings.paces.map(asPace).filter((p): p is Pace => p !== null) });
       const still = this.appSettings.stillHere as Partial<StillHere> | undefined;
       if (still && typeof still.minutes === "number") this.set({ stillHere: { minutes: still.minutes, chosenAt: typeof still.chosenAt === "string" ? still.chosenAt : null } });
       if (typeof this.appSettings.deviceId === "string" && this.appSettings.deviceId) this.deviceId = this.appSettings.deviceId;
@@ -986,7 +1004,10 @@ export class AppController {
         await this.platform.appSettings.write(this.appSettings).catch((e: unknown) => log.warn("could not save settings:", describe(e)));
       }
     }
-    this.goalTimer = setInterval(() => this.checkGoal(), GOAL_CHECK_MS);
+    this.goalTimer = setInterval(() => {
+      this.checkGoal();
+      this.checkPaces();
+    }, GOAL_CHECK_MS);
     // Under Node (the tests, the tools) it never holds the process open.
     (this.goalTimer as { unref?: () => void }).unref?.();
     this.stillHereTimer = setInterval(() => void this.checkStillHere(), STILL_HERE_CHECK_MS);
@@ -2086,6 +2107,7 @@ export class AppController {
       const books = await shelf.refresh();
       const series = await shelf.refreshSeries();
       if (alive()) await this.takeGoal(o);
+      if (alive()) await this.takePaces(o);
       if (alive()) await this.takeStillHere(o);
       if (books && alive()) this.publishBooks();
       if (books && alive()) await this.takeEdits(o);
@@ -4538,6 +4560,7 @@ export class AppController {
       else readings.push(r);
     }
     this.set({ history: { ...this.state.history, reads: mergeById<ReadRecord>(all, "read"), sessions, readings } });
+    this.checkPaces();
     this.refreshBookmarks();
     this.refreshHighlights();
   }
@@ -4671,6 +4694,107 @@ export class AppController {
 
   dismissGoalMet(): void {
     this.set({ goalMet: null });
+  }
+
+  // Paces ------------------------------------------------------------------
+
+  /** Choose a pace for a book: a day to finish by, and the days of the week that count. Kept here and on every server signed in to. */
+  async setPace(bookId: string, finishBy: string, days: number[]): Promise<void> {
+    await this.choosePace({ bookId, finishBy, days, chosenAt: new Date().toISOString() });
+  }
+
+  /** Take a book's pace off, here and everywhere: kept as taken off, so an older choice elsewhere doesn't bring it back. */
+  async endPace(bookId: string): Promise<void> {
+    const pace = this.state.paces.find((p) => p.bookId === bookId && !p.ended);
+    if (pace) await this.choosePace({ ...pace, chosenAt: new Date().toISOString(), ended: true });
+  }
+
+  private async choosePace(pace: Pace): Promise<void> {
+    this.keepPaces(mergePaces(this.state.paces, [pace]));
+    for (const o of this.openedInOrder()) {
+      await o.server?.client.choosePace(pace).catch((e: unknown) => log.warn("could not keep a pace on the server:", o.source.name, describe(e)));
+    }
+  }
+
+  /** A server's paces and this machine's: for each book, the one chosen later stands, here and there. A server too old to keep paces is left be. */
+  private async takePaces(o: Opened): Promise<void> {
+    const client = o.server?.client;
+    const theirs = client && (await client.paces().catch(() => null));
+    if (!client || !theirs) return;
+    const merged = mergePaces(this.state.paces, theirs);
+    const key = (list: readonly Pace[]) => JSON.stringify([...list].sort((a, b) => a.bookId.localeCompare(b.bookId)));
+    if (key(merged) !== key(this.state.paces)) this.keepPaces(merged);
+    for (const pace of merged) {
+      const kept = theirs.find((p) => p.bookId === pace.bookId);
+      if (kept && (newerPace(kept, pace) === kept || kept.chosenAt === pace.chosenAt)) continue;
+      await client.choosePace(pace).catch((e: unknown) => log.warn("could not keep a pace on the server:", o.source.name, describe(e)));
+    }
+  }
+
+  private keepPaces(paces: Pace[]): void {
+    this.appSettings = { ...this.appSettings, paces };
+    this.saveAppSettingsSoon();
+    this.set({ paces });
+    this.checkPaces();
+  }
+
+  /** Today's share of each pace that's on, for Home and a book's page; set only when it changed, so a tick redraws nothing. */
+  private checkPaces(now = Date.now()): void {
+    const tz = new Date(now).getTimezoneOffset();
+    const days: PaceDay[] = [];
+    for (const pace of livePaces(this.state.paces)) {
+      const book = this.state.books.find((b) => b.book.id === pace.bookId);
+      if (book) days.push({ pace, today: this.paceTodayOf(pace, book, now, tz) });
+    }
+    if (JSON.stringify(days) !== JSON.stringify(this.state.pacesToday)) this.set({ pacesToday: days });
+  }
+
+  /**
+   * Where a pace stands today in its book (core/pace.ts): from where you
+   * are now, as the shelf says it (ui/progress.ts), and where today began,
+   * the listening or reading going on now included. Also asked of a pace
+   * being chosen, to say what it would ask.
+   */
+  paceTodayOf(pace: Pace, book: ScannedBook, now = Date.now(), tz = new Date(now).getTimezoneOffset()): PaceToday {
+    const id = book.book.id;
+    const { sessions, readings, reads } = this.state.history;
+    const read = onlyRead(book.book);
+    const durationMs = read ? 0 : book.book.durationMs;
+    const listeningNow = this.state.current?.book.book.id === id;
+    const standing = read
+      ? readingStandingOf(this.readingProgress(id) ?? 0, readsOf(reads, id))
+      : standingOf(listeningNow ? this.state.player.positionMs : (this.state.positions[id]?.offsetMs ?? 0), durationMs, readsOf(reads, id));
+    const stretches = paceStretchesOf([...sessions, ...readings], id, durationMs);
+    if (!read && this.listening?.bookId === id) stretches.push({ startMs: this.listening.start, from: this.listening.fromMs / durationMs });
+    if (read && this.readingStretch?.bookId === id) stretches.push({ startMs: this.readingStretch.start, from: this.readingStretch.from });
+    return paceToday(pace, this.paceBookOf(book), { atDayStart: dayStartPlace(stretches, standing.fraction, now, tz), now: standing.fraction, finished: standing.finished }, now, tz);
+  }
+
+  /** A book as a pace sees it: its length in minutes of your time and its chapters (core/pace.ts). */
+  private paceBookOf(book: ScannedBook): PaceBook {
+    const id = book.book.id;
+    const { sessions, readings } = this.state.history;
+    if (onlyRead(book.book)) return textForPace(readings.filter((r) => spentOn(r) === id));
+    const speed = this.state.current?.book.book.id === id ? this.state.current.settings.speed : (lastSpeed(sessions, id)?.speed ?? 1);
+    return recordingForPace(book.book.durationMs, speed, book.chapters);
+  }
+
+  /** The whole book in minutes of your time, as milliseconds; null for a book only read until you've read enough of it to say. */
+  paceLengthMs(book: ScannedBook): number | null {
+    return this.paceBookOf(book).lengthMs;
+  }
+
+  /** What your paces ask a day, together, against what you've done lately (core/pace.ts); with `draft` in place of its book's pace. */
+  paceLoad(draft?: Pace, now = Date.now()): Load {
+    const tz = new Date(now).getTimezoneOffset();
+    let need = 0;
+    for (const pace of livePaces(mergePaces(this.state.paces, draft ? [draft] : []))) {
+      const book = this.state.books.find((b) => b.book.id === pace.bookId);
+      const t = book && this.paceTodayOf(pace, book, now, tz);
+      if (t && t.minutesPerDay != null && t.standing !== "finished" && t.standing !== "late") need += t.minutesPerDay;
+    }
+    const { sessions, readings } = this.state.history;
+    return loadOf(need, [...sessions, ...readings], now, tz);
   }
 
   // Still here? -----------------------------------------------------------
