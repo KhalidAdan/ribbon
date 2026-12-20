@@ -4,6 +4,10 @@ Working from [NORTHSTAR.md](./NORTHSTAR.md). This is the version-one
 plan: one player, one platform (Tauri on the desktop, web UI), one
 library folder.
 
+Version one is finished, so this is history now: how it was planned, and,
+at the end, what it shipped and what came straight after. Paths here are
+the paths of the time; the monorepo has since moved them under `packages/`.
+
 ## Architecture
 
 ```
@@ -242,3 +246,45 @@ version one is not a server, and the plugin only exists in `vite dev`.
 - No file watcher. Rescan is manual or on launch. Incremental rescan
   is cheap enough.
 - No Audiobookshelf. Version two.
+
+## What version one shipped
+
+Moved here from [NORTHSTAR.md](./NORTHSTAR.md) once it was finished. One
+app, one platform (the desktop), one library of folders. Shipped, as of
+0.12:
+
+- **The library.** Folders of books, scanned fast, with cover art and series;
+  audiobooks, EPUBs, and the two paired as one book.
+- **Listening.** Gapless playback across multi-file books; scaled resume
+  rewind; per-book speed with pitch correction and silence trimming; even
+  loudness; chapters inferred and corrected by hand; a sleep timer that ends
+  at a chapter and fades; bookmarks that keep the last thirty seconds of
+  audio and a note; lock screen, headphone and background audio.
+- **Reading.** The EPUB typeset by Ribbon, in pages or one long scroll;
+  swipes, keys and clicks to turn; highlights kept as bookmarks; opening to
+  the page you left at once.
+- **Both.** One place across reading and listening; read-along, the sentence
+  being narrated marked and the page turning with the narrator, from the
+  narration transcribed on this machine; and a read-along EPUB to take to
+  any reader that plays Media Overlays.
+- **Position files** beside the books, synced by the existing engine.
+
+## Straight after version one
+
+**The server.** A phone can't prepare a book (no ffmpeg, no transcribing), a
+network share won't always take its writes, the Apple TV needs something to
+talk to, and the people you share books with need places of their own.
+Ribbon's own server prepares each book once, keeps each person's place in
+its database, and gives every device the finished book. It runs on a machine
+you choose, for the people you invite. The design is in
+[SERVER.md](SERVER.md).
+
+**The thin apps.** The picture of success in the north star has three places
+in it, and version one is one of them. The Apple TV, the iPad and the iPhone
+have their thin app ([packages/apple/README.md](../packages/apple/README.md)),
+which streams from your server, your place moving with you.
+
+**Comics**, CBZ, CBR and PDF, as a third kind of book, and then a panel at a
+time ([COMICS.md](COMICS.md)). **Transcript search**, the line-finding search
+whisper's transcripts made possible, came with the Search place
+([NAVIGATION.md](NAVIGATION.md)).
