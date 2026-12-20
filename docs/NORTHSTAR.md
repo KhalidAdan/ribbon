@@ -1,6 +1,6 @@
 # Ribbon
 
-**A home for your books, read or heard.**
+**A home for your books, read or heard: to enjoy them, and to study them.**
 
 Your files, on your own computer or your own server. One place in every book. Nothing in anyone else's cloud.
 
@@ -48,6 +48,16 @@ sleep, a page that turns the moment you ask, a book that opens where you
 were before you notice it opening. And in one big one: your place belongs
 to you, not to a store.
 
+Some books are read for the joy of them and some for the good of them: a
+novel on holiday, and the philosophy that takes a winter. Ribbon is a home
+for both. Enjoying a book asks for a place that's never lost and a page
+that turns at once, and Ribbon has those. Studying one asks for more: a
+steady pace through the slow parts, a way to mark what stops you, a
+notebook that keeps what you thought, and a way back to the very sentence,
+on the page and in the narrator's voice, years later. Ribbon lays out every
+line itself and knows where the narrator is in every one, so it can do
+that better than a reader or a player alone.
+
 ## What it refuses to be
 
 **Not a DRM client.** Ribbon never opens an AAX file or an EPUB locked with
@@ -77,6 +87,13 @@ audio is files without DRM. No MOBI. An EPUB is text Ribbon can
 set itself. A comic is pages it shows as they are, and a PDF is read the
 same way, as its pages and nothing more: never searched, reflowed or read
 along with.
+
+**Not a productivity app.** Studying a book is slow by nature, and Ribbon
+keeps to its pace rather than pushing. A plan for a book is set once, and
+after that Ribbon only shows you today's share: no reminder you didn't ask
+for, no score, and a missed day is blank, never red. Your notes are yours,
+the way your place is: never shown to the other people on your server, and
+never sent to an assistant.
 
 ## Principles
 
@@ -137,7 +154,8 @@ Ribbon's pages leave your machines: the assistant sees the pages you send
 it to. So it works only with a key the server's admin made by hand, it is
 on the server and nowhere else, and Ribbon never calls an assistant
 itself. What the assistant does, it does through the same functions an
-editor on your screen would, and you can undo all of it.
+editor on your screen would, and you can undo all of it. It sees comics,
+and never anyone's place, notes or plans.
 
 **Resume is the product.** The moment you press play after a pause is where
 audiobook apps win or lose. Rewind scaled to how long you were gone. Two
@@ -165,73 +183,78 @@ that is fast on a slow phone must be flawless before anything above is
 worth doing. Checked before every release, in the built app
 ([RELEASING.md](RELEASING.md)).
 
+**Reliable stays reliable.** Version one was to be boringly reliable before
+anything was added to it, and it became so: used every day, without a bug.
+New work never costs that. Anything new comes with the checks that keep it
+working, because what isn't checked breaks quietly (the 0.12.0 resize
+regression shipped because nothing covered resizing).
+
+**A pace for the slow books.** Choose when you want to finish a book and
+Ribbon works out each day's share from how much is left: in minutes at the
+speed you chose for this book, ending at the close of a chapter where one
+is near. It counts how far your place has moved, not how long you sat with
+it; going back over a hard paragraph counts towards your daily goal, as
+any time with your books does, but the share is the ground you covered.
+Behind or ahead, it spreads what's left over the days that remain.
+
+**A note belongs to its sentence.** Every highlight, bookmark and note is
+pinned to its exact place, on the page and in the narration, and leads back
+there in one press: the sentence marked, and the narrator saying it when
+you have the book both ways. A book you study keeps a notebook of its own,
+its commonplace book, gathering what you marked and what you wrote, and a
+note can sit in the margin beside its sentence. Notes are kept like your
+place, in the log, readable and yours to take away
+([POSITION-FORMAT.md](POSITION-FORMAT.md)).
+
 **Culvert is the plumbing.** Library scanning, import pipelines, loudness
 scans, and sync map files are streams and CSV. Ribbon does not reinvent
 them.
 
-## Version one
+## Where it has been
 
-One app, one platform (the desktop), one library of folders. Shipped, as of
-0.12:
+**Version one** was one app on one platform, the desktop, with one library
+of folders. By 0.12 it played the audiobook and read the EPUB as one book,
+with one place in it and read-along between the two. What it shipped, and
+how it was built, is in [PLAN.md](PLAN.md).
 
-- **The library.** Folders of books, scanned fast, with cover art and series;
-  audiobooks, EPUBs, and the two paired as one book.
-- **Listening.** Gapless playback across multi-file books; scaled resume
-  rewind; per-book speed with pitch correction and silence trimming; even
-  loudness; chapters inferred and corrected by hand; a sleep timer that ends
-  at a chapter and fades; bookmarks that keep the last thirty seconds of
-  audio and a note; lock screen, headphone and background audio.
-- **Reading.** The EPUB typeset by Ribbon, in pages or one long scroll;
-  swipes, keys and clicks to turn; highlights kept as bookmarks; opening to
-  the page you left at once.
-- **Both.** One place across reading and listening; read-along, the sentence
-  being narrated marked and the page turning with the narrator, from the
-  narration transcribed on this machine; and a read-along EPUB to take to
-  any reader that plays Media Overlays.
-- **Position files** beside the books, synced by the existing engine.
+**Since then**, Ribbon gained a server, the home for the books, the people
+you share them with and each person's place ([SERVER.md](SERVER.md)); thin
+apps on the iPhone, the iPad and the Apple TV, which stream from it
+([packages/apple/README.md](../packages/apple/README.md)); comics, a third
+kind of book, read a panel at a time wherever their panels are marked
+([COMICS.md](COMICS.md)); and a search that finds a line in your books.
 
-## Since version one
-
-**The server.** A phone can't prepare a book (no ffmpeg, no transcribing), a
-network share won't always take its writes, the Apple TV needs something to
-talk to, and the people you share books with need places of their own.
-Ribbon's own server prepares each book once, keeps each person's place in
-its database, and gives every device the finished book. It runs on a machine
-you choose, for the people you invite. The design is in
-[SERVER.md](SERVER.md).
-
-**The thin apps.** The picture of success below has three places in it, and
-version one is one of them. The Apple TV, the iPad and the iPhone have their
-thin app ([packages/apple/README.md](../packages/apple/README.md)), which streams from your server,
-your place moving with you.
+That chapter is finished. The next one is study.
 
 ## What comes next
 
-**Easy to install.** The desktop app, the server and the Apple apps ready to
-install as they are, so trying Ribbon never means building it.
+**Study.** The slow books that are good for you, kept at a pace, and the
+thoughts they leave kept beside them:
+
+- **A pace for a book.** A day to finish by, and each day's share worked
+  out from it.
+- **The year on a calendar.** What you're reading in January and in March:
+  each book a stretch of days you can drag, and the time each day asks of
+  you in view, so a month that asks too much shows before you're in it.
+- **A commonplace book.** For every book you study, your highlights,
+  bookmarks and notes in one place, each leading back to its sentence, and
+  notes in the margin of the page.
+- **Search inside a book, and looking up a word.** What any good reader
+  does, and what study needs.
+
+**Easy to install, the rest of it.** The desktop's installers and the
+server's image are ready as they are. A Mac app that other Macs open
+without a warning, and the Apple apps without building them, both wait on
+Apple's paid Developer Program.
 
 **Android**, later, as a thin app of its own.
 
-**Comics.** CBZ and CBR files, and PDFs, as a third kind of book: on the shelf with their
-series, read on the desktop, the iPad, the iPhone and the Apple TV, with
-your page kept like every other place. The plan is in [COMICS.md](COMICS.md).
-
-**Comics, a panel at a time.** The panels of a page, in order, said by you
-or by an assistant you ask, kept on the server; then the readers stepping
-through them, the Apple TV first, where a page is too small to read whole
-from a couch (COMICS.md, section 14).
-
 **On the radar, not committed:**
 
-- **Search inside a book, and looking up a word.** What any good reader does.
-- **Transcript search.** Whisper already runs for read-along, so a
-  library-wide "where did they say that" search falls out of it.
 - **Transcribing as a plug-in.** Narration is transcribed on a computer with a
   graphics card, the desktop, and that stays as it is. The most Ribbon would
   do is lift the code that transcribes into a plug-in, so that other people
   could write their own. Something to think about, not for now.
-
-Nothing above gets added until version one is boringly reliable.
 
 ## What success looks like
 
@@ -242,5 +265,14 @@ the last book. At night you open the book instead, and it is on the page
 where the narrator stopped, the page under your thumb before you have
 finished reaching for it. You never opened the app to make any of that
 happen. You have not thought about where the files are in months.
+
+In January you choose a slow book you have meant to read for years, and a
+day in March to finish it by. Most mornings, Home says what today asks:
+twenty minutes, to the end of Book IV. You listen on a walk, and a line
+stops you; you mark it without breaking stride. That evening the line is in
+the book's notebook, and touching it opens the page with the sentence lit,
+and the narrator saying it. You miss a week in February, and nothing scolds
+you: the days left each ask a little more. In March the book is finished,
+its calendar amber but for a week in February, and its notebook is yours.
 
 The app disappears. The book is what is left.
