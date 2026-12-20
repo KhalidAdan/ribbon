@@ -65,7 +65,7 @@ export function material(s: Surface): MeshStandardMaterial {
  *
  * A paperback is a card cover glued round the pages: flush with them, no boards standing proud, no joint, no headband.
  *
- * The Apple app builds the same book in packages/apple/Ribbon/Bookcase/BookModel.swift.
+ * The Apple app builds the same book in Lamplit's Sources/Lamplit/BookModel.swift (github.com/KhalidAdan/lamplit).
  */
 export function makeBook(T: number, H: number, D: number, look: BookLook, textures: BookTextures, paperback = false): Object3DMesh {
   const t = T, h = H, d = D;
