@@ -9,6 +9,14 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.58.0",
+    points: [
+      "A pace for a book you mean to finish: from a book's menu, Finish by… Choose a day, or minutes a day, and the days of the week that count, and Ribbon works out each day's share, to the end of a chapter where it can.",
+      "Home has Today: every book with a pace and what today asks of it, with a tick once it's done. Several books can have one at once. Miss a day and what's left is shared over the days still to come.",
+      "When your paces ask much more than you've spent with your books lately, Today says so, plainly, and leaves the choice to you.",
+    ],
+  },
+  {
     version: "0.57.0",
     points: [
       "Add a book, in Settings beside Add a folder: a folder that is one book's own goes onto the server as that one book. Added as a folder, each audio file loose in it became a book of its own, so an audiobook in thirty MP3s became thirty books.",
