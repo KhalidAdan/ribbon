@@ -10,6 +10,9 @@ import { isPlaying } from "@ribbon/core/playback";
 /** How long a note that asks nothing of you stays before it goes on its own. Hovering over it holds it. */
 const BRIEF_MS = 6_000;
 
+/** How long a change that can be undone offers Undo: a little longer, to reach for it. */
+const UNDO_MS = 8_000;
+
 /** The toaster at the top, for notes that ask nothing of you; the one at the bottom has no name. */
 const TOP = "top";
 
@@ -137,7 +140,30 @@ export function Notices() {
       const id = `notice-${n.id}`;
       const gone = () => c.dismissNotice(n.id);
       const { title, line } = noticeWords(n);
-      if (n.what === "not-transcribed")
+      if (n.what === "pace-changed") {
+        const was = n.was;
+        toast.custom(
+          () => (
+            <Note
+              title={title}
+              line={line}
+              actions={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    void c.restorePace(was);
+                    toast.dismiss(id);
+                  }}
+                >
+                  Undo
+                </Button>
+              }
+            />
+          ),
+          { id, toasterId: TOP, duration: UNDO_MS, onDismiss: gone, onAutoClose: gone },
+        );
+      } else if (n.what === "not-transcribed")
         toast.custom(
           () => (
             <Note
@@ -211,6 +237,8 @@ export function noticeWords(n: Notice): { title: string; line: string } {
       };
     case "not-transcribed":
       return { title: `Couldn't transcribe ${n.title}`, line: n.why };
+    case "pace-changed":
+      return { title: n.title, line: n.line };
   }
 }
 

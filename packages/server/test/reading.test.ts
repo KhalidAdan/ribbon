@@ -169,6 +169,10 @@ describe("reading on a device that keeps no log", () => {
     const off = { ...pace, chosenAt: "2026-12-21T10:00:00.000Z", ended: true };
     expect((await put(off)).json()).toEqual({ pace: off });
     expect((await get("/api/paces")).json()).toEqual({ paces: [other, off] });
+    // A book planned before it's begun keeps its first day.
+    const planned = { bookId: "later", startsOn: "2027-02-01", finishBy: "2027-04-30", days: [6, 7], chosenAt: "2026-12-21T12:00:00.000Z" };
+    expect((await put(planned)).json()).toEqual({ pace: planned });
+    expect((await get("/api/paces")).json()).toEqual({ paces: [other, off, planned] });
     expect((await put({ ...pace, days: [] })).statusCode).toBe(400);
     expect((await put({ ...pace, finishBy: "March" })).statusCode).toBe(400);
     expect((await server.app.inject({ method: "GET", url: "/api/paces" })).statusCode).toBe(401);

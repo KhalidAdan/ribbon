@@ -34,6 +34,18 @@ describe("what's on screen", () => {
     expect(after(fromCase, { type: "series", key: "saga" }, { type: "book", bookId: "b" }).screen).toEqual({ pane: "reader", bookId: "b", from: "books", fromBookcase: false });
   });
 
+  it("opens the calendar from a place, and leads back to it from a book opened there", () => {
+    const calendar = after(HOME, { type: "show", pane: "stats" }, { type: "show", pane: "calendar" });
+    expect(calendar).toEqual({ screen: { pane: "calendar", from: "stats" }, fullPlayer: null });
+    expect(placeOf(calendar.screen)).toBe("stats");
+    const book = after(calendar, { type: "book", bookId: "a" });
+    expect(book.screen).toEqual({ pane: "reader", bookId: "a", from: "stats", fromBookcase: false, fromCalendar: true });
+    expect(after(book, { type: "book", bookId: "b" }).screen).toMatchObject({ fromCalendar: true });
+    expect(after(book, { type: "show", pane: "home" }, { type: "book", bookId: "b" }).screen).not.toHaveProperty("fromCalendar");
+    // Opened from a book's page, it belongs to the place the book's page does.
+    expect(after(book, { type: "show", pane: "calendar" }).screen).toEqual({ pane: "calendar", from: "stats" });
+  });
+
   it("opens the full player on a drawer or none, changes drawer only while it's open, and closes", () => {
     const s = after(HOME, { type: "expand", drawer: "chapters" });
     expect(s.fullPlayer).toEqual({ drawer: "chapters" });

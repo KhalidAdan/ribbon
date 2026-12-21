@@ -88,6 +88,11 @@ back to the series, then to the place the series was opened from.
 Each place keeps where you were in it: leaving Books for Search and coming
 back finds Books as you left it, filters and all.
 
+The calendar (docs/STUDY.md, section 2) is a page of the same kind on the
+desktop: opened from Today on Home, from Stats or from a book's pace box, it
+belongs to that place, and a book opened from it leads back to it
+(Home › Calendar › the book).
+
 ## 4. What moved where
 
 Nothing was taken away; this is where each thing went.

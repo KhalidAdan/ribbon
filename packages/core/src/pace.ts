@@ -18,6 +18,12 @@ export interface Pace {
   finishBy: string;
   /** The days of the week that count, 1 Monday to 7 Sunday, in order. */
   days: number[];
+  /**
+   * The first day that counts, on the person's own calendar: a book can be
+   * planned before it's begun (the calendar, ui/Calendar.tsx). A pace from
+   * before paces had start days began on the day it was chosen.
+   */
+  startsOn?: string;
   /** When it was chosen, ISO: on every device, the one chosen later stands. */
   chosenAt: string;
   /** True once it was taken off: kept, so taking it off here wins over an older choice elsewhere. */
@@ -43,6 +49,11 @@ export function dateOfDay(day: number): string {
 /** The day of the week of a day number, 1 Monday to 7 Sunday. 1970-01-01 was a Thursday. */
 export function weekdayOf(day: number): number {
   return ((((day + 3) % 7) + 7) % 7) + 1;
+}
+
+/** The day a pace begins: its start day, or for a pace from before start days, the day it was chosen. */
+export function startDayOf(pace: Pace, tzOffsetMin: number): number {
+  return pace.startsOn ? dayOfDate(pace.startsOn) : dayOf(Date.parse(pace.chosenAt), tzOffsetMin);
 }
 
 /** How many of the days from `from` to `to`, both included, are days that count. */
@@ -116,27 +127,38 @@ export function dayStartPlace(stretches: readonly { startMs: number; from: numbe
  * sessions over a recording of `durationMs`, or its readings when it's
  * only read (`durationMs` 0).
  */
-export function paceStretchesOf(spent: readonly Spent[], bookId: string, durationMs: number): { startMs: number; from: number }[] {
-  const out: { startMs: number; from: number }[] = [];
+export function paceStretchesOf(spent: readonly Spent[], bookId: string, durationMs: number): Stretch[] {
+  const out: Stretch[] = [];
   for (const s of spent) {
     if (durationMs > 0) {
-      if (s.k === "session" && spentOn(s) === bookId) out.push({ startMs: Date.parse(s.start), from: (s as SessionRecord).from_ms / durationMs });
+      if (s.k === "session" && spentOn(s) === bookId) {
+        const session = s as SessionRecord;
+        out.push({ startMs: Date.parse(s.start), from: session.from_ms / durationMs, to: session.to_ms / durationMs });
+      }
     } else if (s.k === "reading" && typeof s.from === "number" && spentOn(s) === bookId) {
-      out.push({ startMs: Date.parse(s.start), from: s.from });
+      out.push({ startMs: Date.parse(s.start), from: s.from, to: typeof s.to === "number" ? s.to : s.from });
     }
   }
   return out;
 }
 
+/** A stretch of listening or reading one book: when it began, and where in the book it began and ended, as fractions. */
+export interface Stretch {
+  startMs: number;
+  from: number;
+  to: number;
+}
+
 /**
  * Where a pace stands today:
+ * - `planned`: its first day is still to come.
  * - `on`: today has a share, not reached yet.
  * - `done`: today's share is reached.
  * - `day-off`: today isn't one of the days that count.
  * - `finished`: the book is.
  * - `late`: the day to finish by has passed, or no day that counts is left before it.
  */
-export type PaceStanding = "on" | "done" | "day-off" | "finished" | "late";
+export type PaceStanding = "planned" | "on" | "done" | "day-off" | "finished" | "late";
 
 export interface PaceToday {
   standing: PaceStanding;
@@ -149,7 +171,7 @@ export interface PaceToday {
   endsIn: { title: string; minutes: number | null } | null;
   /** Today's share in minutes of your time, when the book's length is known. */
   minutes: number | null;
-  /** The days that count from today to the day to finish by, both included. */
+  /** The days that count from today, or from the first day when that's still to come, to the day to finish by, both included. */
   daysLeft: number;
   /** What's left spread over those days, in minutes a day, when the book's length is known. */
   minutesPerDay: number | null;
@@ -164,14 +186,17 @@ export interface PaceToday {
  */
 export function paceToday(pace: Pace, book: PaceBook, place: { atDayStart: number; now: number; finished: boolean }, nowMs: number, tzOffsetMin: number): PaceToday {
   const today = dayOf(nowMs, tzOffsetMin);
+  const start = startDayOf(pace, tzOffsetMin);
+  const first = Math.max(today, start);
   const last = dayOfDate(pace.finishBy);
   const from = clamp(place.atDayStart);
-  const daysLeft = today > last ? 0 : countedDays(today, last, pace.days);
+  const daysLeft = first > last ? 0 : countedDays(first, last, pace.days);
   const perDay = (left: number) => (book.lengthMs != null && daysLeft > 0 ? (left * book.lengthMs) / daysLeft / MIN : null);
   const none = (standing: PaceStanding): PaceToday => ({ standing, from, to: null, endsWith: null, endsIn: null, minutes: null, daysLeft, minutesPerDay: standing === "finished" ? null : perDay(1 - from) });
 
   if (place.finished) return none("finished");
   if (daysLeft === 0) return none("late");
+  if (today < start) return none("planned");
   if (!pace.days.includes(weekdayOf(today))) return none("day-off");
 
   const share = (1 - from) / daysLeft;
@@ -213,10 +238,11 @@ function chapterNear(chapters: PaceBook["chapters"], after: number, target: numb
 
 /**
  * The day to finish by at so many minutes a day: the days that count
- * from today on, as many as what's left takes at that rate.
+ * from today on, or from `startDay` when that's later, as many as what's
+ * left takes at that rate.
  */
-export function finishByFor(minutesPerDay: number, left: number, lengthMs: number, days: readonly number[], nowMs: number, tzOffsetMin: number): string {
-  const today = dayOf(nowMs, tzOffsetMin);
+export function finishByFor(minutesPerDay: number, left: number, lengthMs: number, days: readonly number[], nowMs: number, tzOffsetMin: number, startDay = -Infinity): string {
+  const today = Math.max(dayOf(nowMs, tzOffsetMin), startDay);
   const need = Math.max(1, Math.ceil((clamp(left) * lengthMs) / MIN / Math.max(1, minutesPerDay)));
   if (!days.length) return dateOfDay(today);
   let d = today;
@@ -283,7 +309,16 @@ export function asPace(x: unknown): Pace | null {
   if (!Array.isArray(p.days)) return null;
   const days = [...new Set(p.days.filter((d): d is number => Number.isInteger(d) && (d as number) >= 1 && (d as number) <= 7))].sort((a, b) => a - b);
   if (!days.length) return null;
-  return { bookId: p.bookId, finishBy: p.finishBy, days, chosenAt: new Date(p.chosenAt).toISOString(), ...(p.ended === true ? { ended: true } : {}) };
+  // A start day that isn't one is left out, not the pace: it begins on the day it was chosen.
+  const startsOn = typeof p.startsOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.startsOn) && !Number.isNaN(dayOfDate(p.startsOn)) ? p.startsOn : null;
+  return {
+    bookId: p.bookId,
+    finishBy: p.finishBy,
+    days,
+    chosenAt: new Date(p.chosenAt).toISOString(),
+    ...(startsOn ? { startsOn } : {}),
+    ...(p.ended === true ? { ended: true } : {}),
+  };
 }
 
 function clamp(f: number): number {

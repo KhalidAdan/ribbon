@@ -21,8 +21,9 @@ import { isReadOnly } from "./read-only";
 import { applyEdits, changedFields, diffEdits, readAlongOff, sharedEdits, switchText, type BookEdits, type EditField, type EditValues } from "@ribbon/core/edits";
 import { DEFAULT_VIEW, parseView, type LibraryFilter, type LibraryView, type SortKey } from "@ribbon/core/view";
 import { claimsFor, mergeById, textClaim, textClaimsFor, withoutCleared, type LogRecord, type ReadingRecord, type ReadRecord, type SessionRecord } from "@ribbon/core/poslog";
-import { finishedByRead, openRead, readsOf, spentOn } from "@ribbon/core/stats";
-import { asPace, dayStartPlace, livePaces, loadOf, mergePaces, newerPace, paceToday, paceStretchesOf, recordingForPace, textForPace, type Load, type Pace, type PaceBook, type PaceToday } from "@ribbon/core/pace";
+import { dayOf, finishedByRead, openRead, readsOf, spentOn } from "@ribbon/core/stats";
+import { asPace, dateOfDay, dayStartPlace, livePaces, loadOf, mergePaces, newerPace, paceToday, paceStretchesOf, recordingForPace, startDayOf, textForPace, type Load, type Pace, type PaceBook, type PaceToday, type Stretch } from "@ribbon/core/pace";
+import { askedByDay, barOf, busiestDay, type PaceBar } from "@ribbon/core/pace-calendar";
 import { readingStandingOf, standingOf } from "@ribbon/core/progress";
 import { goalToday, GoalWatch, newerGoal, NO_GOAL, type DailyGoal } from "@ribbon/core/goal";
 import { STILL_HERE_MINUTES, stillHereStands, StillHereWatch, type StillHere } from "@ribbon/core/still-here";
@@ -313,7 +314,9 @@ type Patch = Partial<Omit<AppState, "phase">>;
  */
 export type Notice =
   | { id: number; what: "transcribing" | "reads-along"; title: string; forServer: boolean }
-  | { id: number; what: "not-transcribed"; title: string; forServer: boolean; why: string };
+  | { id: number; what: "not-transcribed"; title: string; forServer: boolean; why: string }
+  /** A pace moved on the calendar, with what it was, to put back. */
+  | { id: number; what: "pace-changed"; title: string; line: string; was: Pace };
 
 /** Each kind of a union without its `id`: what's given before it's numbered. */
 type Unnumbered<T> = T extends unknown ? Omit<T, "id"> : never;
@@ -4477,6 +4480,7 @@ export class AppController {
   goBack(): void {
     const s = this.state.screen;
     if (s.pane === "reader" && s.fromBookcase) return this.openBookcase();
+    if (s.pane === "reader" && s.fromCalendar) return this.openCalendar();
     this.toScreen({ type: "show", pane: placeOf(s) });
   }
 
@@ -4698,9 +4702,38 @@ export class AppController {
 
   // Paces ------------------------------------------------------------------
 
-  /** Choose a pace for a book: a day to finish by, and the days of the week that count. Kept here and on every server signed in to. */
-  async setPace(bookId: string, finishBy: string, days: number[]): Promise<void> {
-    await this.choosePace({ bookId, finishBy, days, chosenAt: new Date().toISOString() });
+  /**
+   * Choose a pace for a book: a day to finish by, the days of the week that
+   * count, and its first day, which stays the day it began when it isn't
+   * given, or today for a book without one. Kept here and on every server
+   * signed in to.
+   */
+  async setPace(bookId: string, finishBy: string, days: number[], startsOn?: string): Promise<void> {
+    const now = Date.now();
+    const tz = new Date(now).getTimezoneOffset();
+    const kept = this.state.paces.find((p) => p.bookId === bookId && !p.ended);
+    const begins = startsOn ?? dateOfDay(kept ? startDayOf(kept, tz) : dayOf(now, tz));
+    await this.choosePace({ bookId, finishBy, days, startsOn: begins, chosenAt: new Date(now).toISOString() });
+  }
+
+  /**
+   * A pace as it was before a change, chosen again now: the calendar's Undo.
+   * Chosen after the change it undoes, even by a clock behind the one that
+   * made it, so the later choice is always the Undo. Its first day is written
+   * down, so a pace from before paces had first days, which began on the day
+   * it was chosen, doesn't begin again today.
+   */
+  async restorePace(was: Pace): Promise<void> {
+    const now = Date.now();
+    const changed = this.state.paces.find((p) => p.bookId === was.bookId);
+    const at = Math.max(now, changed ? Date.parse(changed.chosenAt) + 1 : 0);
+    const startsOn = was.startsOn ?? dateOfDay(startDayOf(was, new Date(now).getTimezoneOffset()));
+    await this.choosePace({ ...was, startsOn, chosenAt: new Date(at).toISOString() });
+  }
+
+  /** Say a pace was moved on the calendar, with a way to put it back as it `was`. */
+  notePaceChanged(title: string, line: string, was: Pace): void {
+    this.notify({ what: "pace-changed", title, line, was });
   }
 
   /** Take a book's pace off, here and everywhere: kept as taken off, so an older choice elsewhere doesn't bring it back. */
@@ -4738,13 +4771,22 @@ export class AppController {
     this.checkPaces();
   }
 
-  /** Today's share of each pace that's on, for Home and a book's page; set only when it changed, so a tick redraws nothing. */
+  /**
+   * Today's share of each pace that's on, for Home and a book's page; set
+   * only when it changed, so a tick redraws nothing. A pace whose book was
+   * finished before today has done its work here: it lives on in the
+   * calendar.
+   */
   private checkPaces(now = Date.now()): void {
     const tz = new Date(now).getTimezoneOffset();
     const days: PaceDay[] = [];
     for (const pace of livePaces(this.state.paces)) {
       const book = this.state.books.find((b) => b.book.id === pace.bookId);
-      if (book) days.push({ pace, today: this.paceTodayOf(pace, book, now, tz) });
+      if (!book) continue;
+      const today = this.paceTodayOf(pace, book, now, tz);
+      const finishedAt = today.standing === "finished" ? this.finishedAtOf(pace.bookId) : null;
+      if (finishedAt != null && dayOf(finishedAt, tz) < dayOf(now, tz)) continue;
+      days.push({ pace, today });
     }
     if (JSON.stringify(days) !== JSON.stringify(this.state.pacesToday)) this.set({ pacesToday: days });
   }
@@ -4756,18 +4798,66 @@ export class AppController {
    * being chosen, to say what it would ask.
    */
   paceTodayOf(pace: Pace, book: ScannedBook, now = Date.now(), tz = new Date(now).getTimezoneOffset()): PaceToday {
+    const { standing, stretches } = this.paceInputs(book);
+    return paceToday(pace, this.paceBookOf(book), { atDayStart: dayStartPlace(stretches, standing.fraction, now, tz), now: standing.fraction, finished: standing.finished }, now, tz);
+  }
+
+  /** Where you are in a book, as the shelf says it, and its stretches of listening or reading, the one going on now included. */
+  private paceInputs(book: ScannedBook): { standing: { fraction: number; finished: boolean }; stretches: Stretch[] } {
     const id = book.book.id;
     const { sessions, readings, reads } = this.state.history;
     const read = onlyRead(book.book);
     const durationMs = read ? 0 : book.book.durationMs;
     const listeningNow = this.state.current?.book.book.id === id;
-    const standing = read
-      ? readingStandingOf(this.readingProgress(id) ?? 0, readsOf(reads, id))
-      : standingOf(listeningNow ? this.state.player.positionMs : (this.state.positions[id]?.offsetMs ?? 0), durationMs, readsOf(reads, id));
+    const positionMs = listeningNow ? this.state.player.positionMs : (this.state.positions[id]?.offsetMs ?? 0);
+    const standing = read ? readingStandingOf(this.readingProgress(id) ?? 0, readsOf(reads, id)) : standingOf(positionMs, durationMs, readsOf(reads, id));
     const stretches = paceStretchesOf([...sessions, ...readings], id, durationMs);
-    if (!read && this.listening?.bookId === id) stretches.push({ startMs: this.listening.start, from: this.listening.fromMs / durationMs });
-    if (read && this.readingStretch?.bookId === id) stretches.push({ startMs: this.readingStretch.start, from: this.readingStretch.from });
-    return paceToday(pace, this.paceBookOf(book), { atDayStart: dayStartPlace(stretches, standing.fraction, now, tz), now: standing.fraction, finished: standing.finished }, now, tz);
+    if (!read && this.listening?.bookId === id) stretches.push({ startMs: this.listening.start, from: this.listening.fromMs / durationMs, to: positionMs / durationMs });
+    if (read && this.readingStretch?.bookId === id) stretches.push({ startMs: this.readingStretch.start, from: this.readingStretch.from, to: this.readingStretch.to });
+    return { standing, stretches };
+  }
+
+  /** When a book was last finished, or null when it never was. */
+  private finishedAtOf(bookId: string): number | null {
+    const finished = readsOf(this.state.history.reads, bookId).findLast((r) => r.finished);
+    return finished?.finished ? Date.parse(finished.finished) : null;
+  }
+
+  /**
+   * Every pace that's on as a bar for the calendar (core/pace-calendar.ts):
+   * its first and last days, how each day gone went, and where it stands
+   * today. With `draft` in place of its book's pace, for a bar being
+   * dragged or a pace being chosen.
+   */
+  paceBars(draft?: Pace, now = Date.now()): PaceBar[] {
+    const tz = new Date(now).getTimezoneOffset();
+    const bars: PaceBar[] = [];
+    for (const pace of livePaces(mergePaces(this.state.paces, draft ? [draft] : []))) {
+      const book = this.state.books.find((b) => b.book.id === pace.bookId);
+      if (!book) continue;
+      const { standing, stretches } = this.paceInputs(book);
+      const paceBook = this.paceBookOf(book);
+      const today = paceToday(pace, paceBook, { atDayStart: dayStartPlace(stretches, standing.fraction, now, tz), now: standing.fraction, finished: standing.finished }, now, tz);
+      bars.push(barOf(pace, paceBook, stretches, today, now, tz, standing.finished ? this.finishedAtOf(pace.bookId) : null));
+    }
+    return bars;
+  }
+
+  /**
+   * The busiest day ahead and what it asks, all paces together, with
+   * `draft` in place of its book's pace, against what you've done lately:
+   * what a pace planned for later would ask, before you're in it.
+   */
+  paceAhead(draft?: Pace, now = Date.now()): { day: number; load: Load } | null {
+    const tz = new Date(now).getTimezoneOffset();
+    const bars = this.paceBars(draft, now);
+    if (!bars.length) return null;
+    const today = dayOf(now, tz);
+    const to = Math.max(...bars.map((b) => b.last));
+    const busiest = busiestDay(askedByDay(bars, today, to, today), today);
+    if (!busiest) return null;
+    const { sessions, readings } = this.state.history;
+    return { day: busiest.day, load: loadOf(busiest.minutes, [...sessions, ...readings], now, tz) };
   }
 
   /** A book as a pace sees it: its length in minutes of your time and its chapters (core/pace.ts). */
@@ -4791,7 +4881,7 @@ export class AppController {
     for (const pace of livePaces(mergePaces(this.state.paces, draft ? [draft] : []))) {
       const book = this.state.books.find((b) => b.book.id === pace.bookId);
       const t = book && this.paceTodayOf(pace, book, now, tz);
-      if (t && t.minutesPerDay != null && t.standing !== "finished" && t.standing !== "late") need += t.minutesPerDay;
+      if (t && t.minutesPerDay != null && t.standing !== "finished" && t.standing !== "late" && t.standing !== "planned") need += t.minutesPerDay;
     }
     const { sessions, readings } = this.state.history;
     return loadOf(need, [...sessions, ...readings], now, tz);
@@ -5085,6 +5175,11 @@ export class AppController {
   /** Show the bookcase: every book on the shelf standing spine-out under the lamp (ui/BookcasePage.tsx). */
   openBookcase(): void {
     this.toScreen({ type: "show", pane: "bookcase" });
+  }
+
+  /** The calendar: every pace a bar across the months (docs/STUDY.md), belonging to the place it's opened from. */
+  openCalendar(): void {
+    this.toScreen({ type: "show", pane: "calendar" });
   }
 
   /** What a server knows of one of its books that the files here don't say: when it came, and how long its text is. Null for a book from a folder. */

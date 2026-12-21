@@ -32,12 +32,13 @@ export class Paces {
 
   /** The person's paces, the ones taken off too, so a device that kept one hears it was taken off. */
   of(personId: string): Pace[] {
-    const rows = this.db.prepare("SELECT book_id, finish_by, days, chosen_at, ended FROM person_pace WHERE person_id = ? ORDER BY finish_by, book_id").all(personId);
+    const rows = this.db.prepare("SELECT book_id, finish_by, days, chosen_at, ended, starts_on FROM person_pace WHERE person_id = ? ORDER BY finish_by, book_id").all(personId);
     return rows.map((r) => ({
       bookId: String(r.book_id),
       finishBy: String(r.finish_by),
       days: String(r.days).split(",").map(Number),
       chosenAt: String(r.chosen_at),
+      ...(r.starts_on ? { startsOn: String(r.starts_on) } : {}),
       ...(Number(r.ended) ? { ended: true } : {}),
     }));
   }
@@ -49,9 +50,9 @@ export class Paces {
     if (stands === pace) {
       this.db
         .prepare(
-          "INSERT INTO person_pace (person_id, book_id, finish_by, days, chosen_at, ended) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, book_id) DO UPDATE SET finish_by = excluded.finish_by, days = excluded.days, chosen_at = excluded.chosen_at, ended = excluded.ended",
+          "INSERT INTO person_pace (person_id, book_id, finish_by, days, chosen_at, ended, starts_on) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person_id, book_id) DO UPDATE SET finish_by = excluded.finish_by, days = excluded.days, chosen_at = excluded.chosen_at, ended = excluded.ended, starts_on = excluded.starts_on",
         )
-        .run(personId, pace.bookId, pace.finishBy, pace.days.join(","), pace.chosenAt, pace.ended ? 1 : 0);
+        .run(personId, pace.bookId, pace.finishBy, pace.days.join(","), pace.chosenAt, pace.ended ? 1 : 0, pace.startsOn ?? null);
     }
     return stands;
   }
