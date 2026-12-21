@@ -29,6 +29,7 @@ import { useKept } from "./modal";
 import { MoveToServer, SpaceShort } from "./Servers";
 import { MoveHome } from "./MoveHome";
 import { StatsPane } from "./StatsPane";
+import { CalendarPage } from "./Calendar";
 import { TheEnd } from "./TheEnd";
 import { StillHereAsk } from "./StillHere";
 import { Notices } from "./Notices";
@@ -145,12 +146,16 @@ function Ready() {
       : reader
         ? at.pane === "reader" && at.fromBookcase
           ? [toPlace, { label: "Bookcase", onClick: () => c.openBookcase() }, { label: reader.book.title }]
-          : [toPlace, ...(series ? [{ label: series.name, onClick: () => c.openSeries(series.key) }] : []), { label: series?.titles?.[reader.book.id] ?? reader.book.title }]
+          : at.pane === "reader" && at.fromCalendar
+            ? [toPlace, { label: "Calendar", onClick: () => c.openCalendar() }, { label: reader.book.title }]
+            : [toPlace, ...(series ? [{ label: series.name, onClick: () => c.openSeries(series.key) }] : []), { label: series?.titles?.[reader.book.id] ?? reader.book.title }]
         : pane === "series"
           ? [back, { label: series?.name ?? "Series" }]
           : pane === "bookcase"
             ? [back, { label: "Bookcase" }]
-            : [{ label: PLACE_NAMES[place] }];
+            : pane === "calendar"
+              ? [back, { label: "Calendar" }]
+              : [{ label: PLACE_NAMES[place] }];
 
   // The reader covers the window: nothing under it is drawn, so a page turn never waits on the shelf.
   // The full player opens over it from the dock on a phone; closed, it draws nothing.
@@ -197,6 +202,8 @@ function Ready() {
           <Suspense fallback={<div className="lamplit h-full bg-canvas" />}>
             <BookcasePage />
           </Suspense>
+        ) : pane === "calendar" ? (
+          <CalendarPage />
         ) : pane === "books" ? (
           <BooksPane />
         ) : pane === "allSeries" ? (

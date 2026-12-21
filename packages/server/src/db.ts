@@ -20,6 +20,7 @@ export function openDatabase(dataDir: string): DatabaseSync {
   countWordsToo(db);
   clothsToo(db);
   comicsToo(db);
+  pacesBeginToo(db);
   return db;
 }
 
@@ -50,6 +51,12 @@ function comicsToo(db: DatabaseSync): void {
   // kept for a release, so the move can be undone by hand.
   const edits = db.prepare("SELECT name FROM pragma_table_info('book_edit')").all();
   if (!edits.some((c) => c.name === "edits_before_move")) db.exec("ALTER TABLE book_edit ADD COLUMN edits_before_move TEXT");
+}
+
+/** A database from before paces had start days gets the column for them, empty: each such pace began on the day it was chosen. */
+function pacesBeginToo(db: DatabaseSync): void {
+  const columns = db.prepare("SELECT name FROM pragma_table_info('person_pace')").all();
+  if (!columns.some((c) => c.name === "starts_on")) db.exec("ALTER TABLE person_pace ADD COLUMN starts_on TEXT");
 }
 
 /**
@@ -304,6 +311,9 @@ CREATE TABLE IF NOT EXISTS person_pace (
   -- When it was chosen, ISO, on whichever device chose it.
   chosen_at TEXT NOT NULL,
   ended INTEGER NOT NULL DEFAULT 0,
+  -- The first day that counts, 2027-01-04, for a book planned before it's begun; null for a pace from before
+  -- paces had start days, which began on the day it was chosen.
+  starts_on TEXT,
   PRIMARY KEY (person_id, book_id)
 );
 

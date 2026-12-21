@@ -1,9 +1,10 @@
-import { ChartBarIcon } from "@heroicons/react/16/solid";
+import { CalendarDaysIcon, ChartBarIcon } from "@heroicons/react/16/solid";
 import { clsx } from "clsx";
 import { useMemo } from "react";
 import { splitPeople } from "@ribbon/core/scan/sidefiles";
 import { bookIdOf, formatSpan, heatmap, timeBy, totals } from "@ribbon/core/stats";
 import { useAppState, useController, useCovers } from "./store";
+import { Button } from "./Button";
 import { Cover } from "./Cover";
 import { EmptyState, SectionHeader } from "./kit";
 
@@ -43,7 +44,15 @@ export function StatsPane() {
     return (
       <section className="h-full overflow-y-auto quiet-scroll" aria-label="Stats">
         <div className="mx-auto w-full max-w-4xl px-4 pt-16 sm:px-8">
-          <EmptyState icon={ChartBarIcon} title="Nothing to count yet">
+          <EmptyState
+            icon={ChartBarIcon}
+            title="Nothing to count yet"
+            action={
+              <Button variant="secondary" leading={CalendarDaysIcon} onClick={() => c.openCalendar()}>
+                Calendar
+              </Button>
+            }
+          >
             {recording ? "Listen or read for a while and your time, your streaks and what you finished show up here. It is kept beside your books." : "Listening sessions are not being kept. Turn them on in Settings to see your time here."}
           </EmptyState>
         </div>
@@ -68,11 +77,16 @@ export function StatsPane() {
     <section className="h-full overflow-y-auto quiet-scroll" aria-label="Stats">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 pt-8 pb-16 sm:px-8">
         <div>
-          <h1 className="border-l border-line-strong pl-3 text-xl font-semibold text-balance text-ink">{sentence}</h1>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+            <h1 className="min-w-0 border-l border-line-strong pl-3 text-xl font-semibold text-balance text-ink">{sentence}</h1>
+            <Button variant="secondary" leading={CalendarDaysIcon} onClick={() => c.openCalendar()} className="shrink-0">
+              Calendar
+            </Button>
+          </div>
           <div className="@container mt-6">
             <dl className="grid grid-cols-2 border-t border-line @2xl:grid-cols-4">
               {tiles.map((tile, i) => (
-                <div key={tile.label} className={clsx("min-w-0 py-4", i % 2 === 1 ? "pl-5 max-@2xl:border-l max-@2xl:border-line" : "pr-5", i > 1 && "max-@2xl:border-t max-@2xl:border-line", "@2xl:px-5 @2xl:first:pl-0 @2xl:last:pr-0 @2xl:[&:not(:first-child)]:border-l @2xl:[&:not(:first-child)]:border-line")}>
+                <div key={tile.label} className={clsx("min-w-0 py-4", i % 2 === 1 ? "pl-5 @max-2xl:border-l @max-2xl:border-line" : "pr-5", i > 1 && "@max-2xl:border-t @max-2xl:border-line", "@2xl:px-5 @2xl:first:pl-0 @2xl:last:pr-0 @2xl:[&:not(:first-child)]:border-l @2xl:[&:not(:first-child)]:border-line")}>
                   <dt className="truncate text-sm/5 text-ink-3 sm:text-[0.8125rem]/5">{tile.label}</dt>
                   <dd className="mt-1 text-2xl font-semibold text-ink tabular-nums">{tile.value}</dd>
                   {tile.note && <dd className="text-sm/5 text-ink-3 sm:text-[0.8125rem]/5">{tile.note}</dd>}

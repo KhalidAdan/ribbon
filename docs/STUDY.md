@@ -9,7 +9,8 @@ order they're built:
 1. **A pace** for a book: a day to finish by, and each day's share worked
    out from it. Built, on the desktop and the server (section 1).
 2. **The year on a calendar**: every pace as a stretch of days you can drag,
-   and what each day asks of you, in view (section 2). Not built.
+   and what each day asks of you, in view (section 2). Built, on the
+   desktop.
 3. **A commonplace book**: a notebook for every book you study, gathering
    what you marked and what you wrote, each leading back to its sentence
    (section 3). Not built.
@@ -85,7 +86,10 @@ books." No warning colour, no question, nothing to dismiss.
 
 A pace is the choice and nothing else: the book, the day to finish by
 (`2027-03-14`, on your own calendar), the days of the week that count (1
-Monday to 7 Sunday), and when it was chosen. Taking one off keeps it,
+Monday to 7 Sunday), its first day (`startsOn`, the calendar's: a pace from
+before it had one began the day it was chosen), and when it was chosen.
+Before its first day a pace is planned: it asks nothing and Today says when
+it begins. Taking one off keeps it,
 `ended`, so taking it off on one device wins over an older choice on
 another. Everything else is worked out from the position log.
 
@@ -113,20 +117,39 @@ another. Everything else is worked out from the position log.
 
 ## 2. The year on a calendar
 
-Not built. A page of its own, reached from Today on Home and from Stats.
+Built on the desktop (`packages/desktop/src/ui/Calendar.tsx`, its arithmetic
+in `packages/core/src/pace-calendar.ts`). A page of its own, from
+**Calendar** on Today on Home, on Stats and in a book's pace box.
 
-- **Months across, every pace a bar** from the day it starts to the day it
-  finishes by, with its minutes a day written on it. A pace gets a start
-  day for this, so a book can be planned before it's begun.
-- **Drag a bar's end** and its minutes change as you drag; **drag the bar**
-  and the book moves to another month.
-- **Underneath, a band of what each day asks**, all paces together, against
-  your own "lately". A month that asks too much rises as a peak, before
-  you're in it. This is the "too much" of section 1 made visible.
-- **Days done fill in amber** on each bar, from the same rule as Today,
-  worked out for days gone from where each day began. Missed days stay
+- **Months across, every pace a bar** from its first day to its day to
+  finish by, its minutes a day written on it, the titles held at the left
+  as the months scroll. A book finished keeps its bar, ticked, ending the
+  day it was finished; one past its day is dashed.
+- **Days gone fill in**: amber with a line beneath where that day's share
+  was reached, a fainter amber where it moved on but fell short, blank where
+  nothing happened, striped on days that don't count. Each day is judged by
+  the rule Today uses, from where that day began (`barOf`). Missed days are
   blank, never red.
-- Desktop and iPad drag; the iPhone and the TV show it.
+- **Drag a bar's end** to change the day to finish by; a book not begun yet
+  drags whole, or by its first day. A bubble says where it would go and
+  what it would ask; the band beneath follows. Let go and it's kept, with
+  **Undo** in a note; Escape, or the pointer lost, puts it back. Each end is
+  a slider too: arrows move a day, Shift or Page Up and Page Down a week,
+  kept a moment after the last key or as the focus leaves.
+- **Underneath, a band of what each day asks**, all paces together, against
+  a dashed line for your own "lately"; days gone show what you spent. Over
+  the "too much" of section 1 it's darker, so a month that asks too much
+  shows as a peak before you're in it. Hover a day for what it asks, of
+  which books.
+- **Weeks, Months, Year** zoom about today when it's showing, in a fifth of
+  a second. **Plan a book…** chooses any book without a pace, to begin today
+  or later.
+- Nothing moves on the way to the page; what moves is what you move, a bar
+  coming or going, and the zoom. With reduced motion, nothing slides.
+
+### Not yet
+
+- **The Apple apps**: the iPad to drag, the iPhone and the TV to show.
 
 ## 3. A commonplace book
 

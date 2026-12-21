@@ -12,6 +12,7 @@ import {
   mergePaces,
   paceToday,
   recordingForPace,
+  startDayOf,
   paceStretchesOf,
   textForPace,
   weekdayOf,
@@ -122,6 +123,47 @@ describe("today's share", () => {
   });
 });
 
+describe("a pace planned before it's begun", () => {
+  const planned = (startsOn: string, finishBy: string, days: readonly number[] = EVERY_DAY): Pace => ({ ...pace(finishBy, days), startsOn });
+
+  it("begins on its start day, or on the day it was chosen when it has none", () => {
+    expect(startDayOf(planned("2027-01-04", "2027-01-31"), 0)).toBe(dayOfDate("2027-01-04"));
+    expect(startDayOf(pace("2027-01-31"), 0)).toBe(dayOfDate("2026-12-20"));
+    // Chosen at 9am UTC on the 20th is still the 20th five hours west, and the 20th is the day it began there too.
+    expect(startDayOf(pace("2027-01-31"), 300)).toBe(dayOfDate("2026-12-20"));
+  });
+
+  it("asks nothing before its first day, and spreads the book over its own days", () => {
+    // Ten days from Monday 4 January: an hour a day of a ten-hour book, from then.
+    const t = paceToday(planned("2027-01-04", "2027-01-13"), tenHours, at(0), MONDAY, 0);
+    expect(t).toMatchObject({ standing: "planned", to: null, minutes: null, daysLeft: 10 });
+    expect(t.minutesPerDay).toBeCloseTo(60);
+  });
+
+  it("is on from its first day", () => {
+    const t = paceToday(planned("2026-12-21", "2026-12-30"), tenHours, at(0), MONDAY, 0);
+    expect(t).toMatchObject({ standing: "on", daysLeft: 10 });
+    expect(t.minutes).toBeCloseTo(60);
+  });
+
+  it("counts minutes a day from its first day", () => {
+    // Sixty minutes a day of ten hours is ten days: from Monday 4 January, the 13th.
+    expect(finishByFor(60, 1, 10 * HOUR, EVERY_DAY, MONDAY, 0, dayOfDate("2027-01-04"))).toBe("2027-01-13");
+    // A start day already gone counts from today.
+    expect(finishByFor(60, 1, 10 * HOUR, EVERY_DAY, MONDAY, 0, dayOfDate("2026-12-01"))).toBe("2026-12-30");
+  });
+
+  it("is late when none of its days that count fall between its first and its last", () => {
+    expect(paceToday(planned("2027-01-09", "2027-01-10", WEEKDAYS), tenHours, at(0), MONDAY, 0).standing).toBe("late");
+  });
+
+  it("keeps a start day from outside only when it is one", () => {
+    const from = { bookId: "b", finishBy: "2027-01-31", days: [1], chosenAt: "2026-12-21T09:00:00Z" };
+    expect(asPace({ ...from, startsOn: "2027-01-04" })?.startsOn).toBe("2027-01-04");
+    expect(asPace({ ...from, startsOn: "soon" })).toEqual({ ...from, chosenAt: "2026-12-21T09:00:00.000Z" });
+  });
+});
+
 describe("where today began", () => {
   it("is where the day's first listening or reading started, or where you are before any", () => {
     const stretches = [
@@ -144,8 +186,8 @@ describe("where today began", () => {
 
   it("comes from a recording's sessions, or a text's readings when it's only read", () => {
     const spent = [session("2026-12-21T08:00:00.000Z", 1 * HOUR, 2 * HOUR), session("2026-12-21T08:00:00.000Z", 0, HOUR, "other"), reading("2026-12-21T07:00:00.000Z", 10 * MIN, 0.3, 0.32)];
-    expect(paceStretchesOf(spent, "b", 10 * HOUR)).toEqual([{ startMs: Date.parse("2026-12-21T08:00:00.000Z"), from: 0.1 }]);
-    expect(paceStretchesOf(spent, "b", 0)).toEqual([{ startMs: Date.parse("2026-12-21T07:00:00.000Z"), from: 0.3 }]);
+    expect(paceStretchesOf(spent, "b", 10 * HOUR)).toEqual([{ startMs: Date.parse("2026-12-21T08:00:00.000Z"), from: 0.1, to: 0.2 }]);
+    expect(paceStretchesOf(spent, "b", 0)).toEqual([{ startMs: Date.parse("2026-12-21T07:00:00.000Z"), from: 0.3, to: 0.32 }]);
   });
 });
 

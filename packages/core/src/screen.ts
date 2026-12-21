@@ -10,9 +10,9 @@
  * leads to.
  *
  * ```
- *   any page ── show ──▶ a place, or the bookcase (from the place it's shown from)
+ *   any page ── show ──▶ a place, or the bookcase or the calendar (from the place it's shown from)
  *            ── open a series ──▶ that series' page, from the place it's opened from
- *            ── open a book ──▶ that book's page, from that place, and from the bookcase when it came from there
+ *            ── open a book ──▶ that book's page, from that place, and from the bookcase or the calendar when it came from there
  *   a book's page, a series' page ── its book or series gone ──▶ the place it came from
  *
  *   full player: closed ── open (on a drawer or none) ──▶ open ── close ──▶ closed
@@ -32,10 +32,12 @@ export type Screen =
   | { pane: Place }
   /** The bookcase, every book spine-out under the lamp, opened from Home or Books. */
   | { pane: "bookcase"; from: Place }
+  /** The calendar, every pace a bar across the months (docs/STUDY.md), opened from Home, Stats or a book's page. */
+  | { pane: "calendar"; from: Place }
   /** One series' page. */
   | { pane: "series"; key: string; from: Place }
-  /** A book's page; `fromBookcase` when it was opened from the bookcase, so the way back leads there. */
-  | { pane: "reader"; bookId: string; from: Place; fromBookcase: boolean };
+  /** A book's page; `fromBookcase` or `fromCalendar` when it was opened from one of those, so the way back leads there. */
+  | { pane: "reader"; bookId: string; from: Place; fromBookcase: boolean; fromCalendar?: true };
 
 export type Drawer = "chapters" | "bookmarks" | "speed";
 
@@ -48,7 +50,7 @@ export interface OnScreen {
 }
 
 export type ScreenEvent =
-  | { type: "show"; pane: Place | "bookcase" }
+  | { type: "show"; pane: Place | "bookcase" | "calendar" }
   | { type: "series"; key: string }
   | { type: "book"; bookId: string }
   /** The full player opens, on a drawer or none; asked for with no book loaded, it doesn't. */
@@ -74,7 +76,7 @@ export function placeOf(screen: Screen): Place {
 export function screenAfter(now: OnScreen, event: ScreenEvent): OnScreen {
   switch (event.type) {
     case "show": {
-      const screen: Screen = event.pane === "bookcase" ? { pane: "bookcase", from: placeOf(now.screen) } : { pane: event.pane };
+      const screen: Screen = event.pane === "bookcase" || event.pane === "calendar" ? { pane: event.pane, from: placeOf(now.screen) } : { pane: event.pane };
       // Settings opens with the full player as it was; any other page closes it.
       return { screen, fullPlayer: event.pane === "settings" ? now.fullPlayer : null };
     }
@@ -82,7 +84,11 @@ export function screenAfter(now: OnScreen, event: ScreenEvent): OnScreen {
       return { screen: { pane: "series", key: event.key, from: placeOf(now.screen) }, fullPlayer: null };
     case "book": {
       const s = now.screen;
-      return { screen: { pane: "reader", bookId: event.bookId, from: placeOf(s), fromBookcase: s.pane === "bookcase" || (s.pane === "reader" && s.fromBookcase) }, fullPlayer: null };
+      const fromCalendar = s.pane === "calendar" || (s.pane === "reader" && !!s.fromCalendar);
+      return {
+        screen: { pane: "reader", bookId: event.bookId, from: placeOf(s), fromBookcase: s.pane === "bookcase" || (s.pane === "reader" && s.fromBookcase), ...(fromCalendar ? { fromCalendar: true as const } : {}) },
+        fullPlayer: null,
+      };
     }
     case "expand":
       return { ...now, fullPlayer: { drawer: event.drawer } };

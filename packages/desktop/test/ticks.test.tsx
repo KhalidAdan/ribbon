@@ -97,9 +97,15 @@ function controller(pane: Showing["pane"]): AppController {
     positions,
     series: { saga: series },
     assetsReady: true,
-    screen: pane === "reader" ? { pane, bookId: playing.book.id, from: "home", fromBookcase: false } : pane === "series" ? { pane, key: "saga", from: "home" } : pane === "bookcase" ? { pane, from: "home" } : { pane },
+    screen: pane === "reader" ? { pane, bookId: playing.book.id, from: "home", fromBookcase: false } : pane === "series" ? { pane, key: "saga", from: "home" } : pane === "bookcase" || pane === "calendar" ? { pane, from: "home" } : { pane },
     current: { book: playing, settings: defaultSettings(playing.book.id), bookmarks: [], loudnessGainDb: null, silence: null, corrections: [] },
     player: { ...c.getState().player, bookId: playing.book.id, positionMs: HOUR + 1000, durationMs: playing.book.durationMs, status: "playing", chapterIndex: 3 },
+    // On the calendar, paces to draw: the playing book's among them, begun, and others to come.
+    ...(pane === "calendar"
+      ? {
+          paces: books.slice(0, 6).map((b, i) => ({ bookId: b.book.id, finishBy: `2027-0${i + 1}-15`, days: [1, 2, 3, 4, 5, 6, 7], startsOn: i < 3 ? "2026-10-01" : `2027-0${i}-01`, chosenAt: "2026-10-01T09:00:00.000Z" })),
+        }
+      : {}),
   });
   return c;
 }
@@ -227,7 +233,7 @@ describe("useAppState", () => {
 });
 
 describe("a player tick", () => {
-  for (const pane of ["home", "books", "allSeries", "search", "settings", "stats", "reader"] as const) {
+  for (const pane of ["home", "books", "allSeries", "search", "settings", "stats", "reader", "calendar"] as const) {
     it(`redraws only the player bar on the ${pane} page`, async () => {
       const c = controller(pane);
       await mount(c);
@@ -235,7 +241,7 @@ describe("a player tick", () => {
       const r = await play(c, TICKS);
       console.log(`${pane}: redrawn per tick ${JSON.stringify(r.perTick)}, ms per tick ${JSON.stringify(r.msPerTick)}; React ${r.appMsMedian.toFixed(2)} ms a tick (median)`);
       expect(r.perTick.PlayerBar).toBe(1);
-      for (const name of ["Tabs", "TopBar", "HomePane", "BooksPane", "SeriesListPane", "SearchPane", "SettingsPane", "StatsPane", "ReaderPage"]) expect(r.perTick[name] ?? 0, name).toBe(0);
+      for (const name of ["Tabs", "TopBar", "HomePane", "BooksPane", "SeriesListPane", "SearchPane", "SettingsPane", "StatsPane", "ReaderPage", "CalendarPage", "Months", "Row", "Band"]) expect(r.perTick[name] ?? 0, name).toBe(0);
     });
   }
 
