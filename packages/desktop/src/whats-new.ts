@@ -9,6 +9,14 @@ import type { ReleaseNotes } from "@ribbon/core/whats-new";
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: "0.59.0",
+    points: [
+      "The year on a calendar: every book with a pace as a bar across the months, its days gone filled in where you did that day's share. Open it from Calendar on Today, on Stats, or in a book's pace.",
+      "Drag a bar's end to move the day you'll finish by, or drag a book you haven't begun to another week or month. Undo puts it back; the arrow keys move a day, Shift a week.",
+      "Under the calendar, what each day asks of you, all your paces together, beside what you've spent lately: a month that asks too much shows before you're in it. Plan a book from there, to begin today or on a day to come.",
+    ],
+  },
+  {
     version: "0.58.0",
     points: [
       "A pace for a book you mean to finish: from a book's menu, Finish by… Choose a day, or minutes a day, and the days of the week that count, and Ribbon works out each day's share, to the end of a chapter where it can.",
