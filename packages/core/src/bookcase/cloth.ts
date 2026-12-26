@@ -1,5 +1,5 @@
 // The cloths the lamp-lit bookcase binds its books in, the same on every device: the Apple app's are in
-// packages/apple/Ribbon/Bookcase/Cloth.swift, and a change to one is a change to both.
+// Lamplit's Sources/Lamplit/Cloth.swift (github.com/KhalidAdan/lamplit), and a change to one is a change to both.
 
 /**
  * A number from a book's id, the same on every device (FNV-1a over UTF-16, as the Apple app's `stableHash`): what a

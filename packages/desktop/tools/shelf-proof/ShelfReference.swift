@@ -1,3 +1,4 @@
+import Lamplit
 import SceneKit
 import UIKit
 import XCTest

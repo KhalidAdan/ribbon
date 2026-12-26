@@ -117,7 +117,7 @@ export function swallowtail(width: number, length: number): Mesh {
 
 /**
  * One shelf of the bookcase as its own small scene, seen through a long lens that only tilts down a little, so every
- * spine is where the layout puts it. The Apple app's shelf is packages/apple/Ribbon/Bookcase/ShelfRow.swift.
+ * spine is where the layout puts it. The Apple app's shelf is Lamplit's Sources/Lamplit/ShelfRow.swift (github.com/KhalidAdan/lamplit).
  */
 export class ShelfRow {
   readonly scene = new Scene();

@@ -1,3 +1,4 @@
+import Lamplit
 import XCTest
 @testable import Ribbon
 

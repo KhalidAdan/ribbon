@@ -1,7 +1,7 @@
 // The lamp-lit bookcase's rules, the same on every device: every book spine-out, newest first under a label on the
 // shelf's edge where each month begins, spines as thick as the books are long, titles fitted and never cut. Sizes are
 // in points at k = 1; k scales them for a screen. The Apple app's copy of these rules is in
-// packages/apple/Ribbon/Bookcase/ (ShelfLayout.swift, Spine.swift), and a change to one is a change to both.
+// Lamplit (github.com/KhalidAdan/lamplit: ShelfLayout.swift, Spine.swift), and a change to one is a change to both.
 
 import { clothForBook, hashOf, type Cloth } from "./cloth";
 

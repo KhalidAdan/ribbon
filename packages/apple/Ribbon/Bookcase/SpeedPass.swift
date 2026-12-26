@@ -1,4 +1,5 @@
 import Foundation
+import Lamplit
 import QuartzCore
 #if MEASURE
 import SceneKit
@@ -7,31 +8,8 @@ import UIKit
 #endif
 
 // The bookcase's speed, measured on a real device: how long it takes to appear, how smoothly it moves, how much memory it
-// holds. Only a measurement build has it (`SWIFT_ACTIVE_COMPILATION_CONDITIONS=MEASURE`, packages/apple/README.md); in
-// every other build these two calls do nothing and the pass doesn't exist.
-
-/// A moment in the bookcase's making, the first time it happens: "laid out", "shown", "first 3D frame".
-@inline(__always) func measured(_ moment: String) {
-    #if MEASURE
-    SpeedPass.shared.mark(moment)
-    #endif
-}
-
-/// How long something on the main thread took, timed around it: "making a 3D view", "a shelf's still picture".
-@inline(__always) func measured<T>(_ what: String, _ work: () -> T) -> T {
-    #if MEASURE
-    let start = CACurrentMediaTime()
-    defer { SpeedPass.shared.took(what, CACurrentMediaTime() - start) }
-    #endif
-    return work()
-}
-
-/// A 3D view has drawn a frame. Called on SceneKit's drawing thread.
-@inline(__always) func measuredFrame() {
-    #if MEASURE
-    SpeedPass.shared.frame()
-    #endif
-}
+// holds. Only a measurement build has it (`SWIFT_ACTIVE_COMPILATION_CONDITIONS=MEASURE`, packages/apple/README.md). The
+// shelves themselves live in Lamplit, which reports to whatever `Measuring.sink` is set to: this pass, when it runs.
 
 #if MEASURE
 /// The pass, started by launching with `-measure bookcase`: once the library is in, it opens the bookcase (turning a phone
@@ -39,7 +17,7 @@ import UIKit
 /// in turn (the TV and the iPad), notes the memory again, prints a report and quits.
 ///
 ///     xcrun devicectl device process launch --console --terminate-existing --device <id> app.ribbon.tv -measure bookcase [-cold]
-final class SpeedPass: @unchecked Sendable {
+final class SpeedPass: MeasuringSink, @unchecked Sendable {
     static let shared = SpeedPass()
 
     private var opened: CFTimeInterval = 0
@@ -77,6 +55,7 @@ final class SpeedPass: @unchecked Sendable {
 
     @MainActor func run(_ app: AppModel) async {
         guard Self.wanted else { return }
+        Measuring.sink = self
         // `-cold`: as the first time ever, with no cover's colour kept from before.
         if ProcessInfo.processInfo.arguments.contains("-cold"), let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
             try? FileManager.default.removeItem(at: caches.appendingPathComponent("cover-colours.json"))

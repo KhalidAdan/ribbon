@@ -7,7 +7,7 @@ import { canvasOf } from "./textures";
 
 // A spine set the way a publisher sets a series: one cloth, a foil for the rules and the volume number, the title at
 // one size across the shelf, the author's surname at the foot. Drawn on a canvas into the pictures the 3D book wears.
-// The Apple app draws the same spine in packages/apple/Ribbon/Bookcase/Spine.swift.
+// The Apple app draws the same spine in Lamplit's Sources/Lamplit/Spine.swift (github.com/KhalidAdan/lamplit).
 
 // The spines' own names for their two faces: the same files the Apple app letters with, so a title breaks in the same
 // places on every device. (The app's reading face has an optical-size axis, and measures a little differently.)
