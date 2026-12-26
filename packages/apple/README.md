@@ -293,8 +293,11 @@ history and the series are on the left, as everywhere else.
   From the library, Who's reading is Switch reader, in Settings.
 - **The reader**: the finger moves the column, and the sentence at the eye
   line, a third of the way down, is the one you're on, as a swipe on the
-  remote glides through them. Tapping a sentence goes to it, and tapping it
-  again listens from it. Under the column are the remote's buttons: Listen
+  remote glides through them. It follows a fast scroll five times a second,
+  as the desktop's does, and once more where the column comes to rest. A
+  touch on a column still running on only stops it. Tapping a sentence goes
+  to it, and tapping it again listens from it.
+  Under the column are the remote's buttons: Listen
   from here and Return to narrator either side of play when you're away from
   the narrator, and, following it, the chapter before and the next either
   side of play, as the player has them, and Again between the chapter before
@@ -512,6 +515,14 @@ and 10,000 longer ones, and compares them after every step (docs/TEST-PLAN.md,
 ```bash
 TEST_RUNNER_PROOF_DEPTH=4 xcodebuild test -project Ribbon.xcodeproj -scheme Ribbon -destination 'platform=iOS Simulator,name=iPhone 17' CODE_SIGNING_ALLOWED=NO -only-testing:RibbonTests/ListeningBeforeAfterTests
 ```
+
+## The scrolling tests
+
+`RibbonTests/ReaderScrollTests.swift` flicks the reader with real touches on
+the simulator's screen (`RibbonTests/Support/Finger.swift`): five flicks, each
+before the last has run down, must all be caught, up and down. UIKit drops
+touches on a view while it animates unless the animation says
+`allowUserInteraction`, and the reader's sentences fade as they pass.
 
 ## Not yet
 

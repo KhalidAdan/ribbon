@@ -115,7 +115,7 @@ next to write down, roughly in order of how much they touch.
 | The sleep timer | `Listening.swift` | an enum, nearly written down: its clock holds and goes on with the narration's status (`on`), but it's set and fired in four places, not one |
 | Places told to the server | `Listening.swift` | `toldAt`, `telling`, `unsent`, `checkedAt`, `lookingAgain` |
 | The daily goal | `Library/Goal.swift` | `met`, `waiting`, `belowOn`, `asking` and more |
-| Presses in the reader | `Reading/ReaderViewController.swift` | `selectHeld`, `heldLong`, `repeater`, `gliding`, `swiped` |
+| Presses in the reader | `Reading/ReaderViewController.swift` | `selectHeld`, `heldLong`, `repeater`, `gliding`, `swiped`, `followingFinger` |
 | The bookcase, built and drawn | `Bookcase/Bookcase.swift`, `ShelfRow.swift`, `LongShelf.swift` | `builtFor`, `rows`; `still`, `live`, `picturing`; `walking`, `ready` |
 
 ### The Rust side

@@ -66,9 +66,12 @@ final class ReaderViewController: UIViewController, UIScrollViewDelegate {
     private static let swipePerSentence: CGFloat = 70
     /// Where the eyes are on the screen, from its top: a sentence brought into view sits here.
     private static let eyeLine: CGFloat = 0.32
-    /// A finger is moving the column, or it's still gliding from one: the sentence at the eye line follows it, and
-    /// the column is left where the finger puts it.
-    private var fingerScrolling = false
+    /// Going on while a finger moves the column, and while it still runs on from one: the sentence at the eye line
+    /// follows it, and the column is left where the finger puts it. Nil when no finger has it.
+    private var followingFinger: Task<Void, Never>?
+    /// How often the sentence follows the finger, as the desktop's reader does while it scrolls. A fast scroll passes
+    /// a sentence at nearly every frame, and marking each of them took most of the main thread's time.
+    private static let followEvery = Duration.milliseconds(200)
 
     init(session: ReadingSession, layout: BookLayout, onClose: @escaping () -> Void) {
         self.session = session
@@ -344,15 +347,30 @@ final class ReaderViewController: UIViewController, UIScrollViewDelegate {
             column.contentOffset.y = shown
             gliding = false
         }
-        fingerScrolling = true
+        guard followingFinger == nil else { return }
+        followingFinger = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.followTheFinger()
+                try? await Task.sleep(for: Self.followEvery)
+            }
+        }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate { fingerScrolling = false }
+        if !decelerate { fingerDone() }
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        fingerScrolling = false
+        fingerDone()
+    }
+
+    /// The column has come to rest: the sentence at the eye line now is the one you're on.
+    private func fingerDone() {
+        guard let followingFinger else { return }
+        followTheFinger()
+        followingFinger.cancel()
+        self.followingFinger = nil
     }
     #endif
 
@@ -360,9 +378,6 @@ final class ReaderViewController: UIViewController, UIScrollViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if !gliding { tile(around: visible(at: column.contentOffset.y)) }
-        #if os(iOS)
-        if fingerScrolling { followTheFinger() }
-        #endif
     }
 
     /// The stretch of the column on screen when it's scrolled to `offset`.
@@ -407,14 +422,16 @@ final class ReaderViewController: UIViewController, UIScrollViewDelegate {
         dimmed = dim
         for index in marked.union(now).union(again) {
             guard let view = shown[index] else { continue }
-            UIView.transition(with: view, duration: duration, options: .transitionCrossDissolve) {
+            // A paragraph that's fading still takes touches. Without that UIKit drops them, and a scroll, which leaves
+            // fading paragraphs behind it, couldn't be flicked again until it slowed down.
+            UIView.transition(with: view, duration: duration, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 self.show(index, in: view)
             }
         }
         marked = now
         if lastCursor != session.cursor {
             // Where a finger has put the column, it stays.
-            if !fingerScrolling { bringIntoView(session.cursor, gently: lastCursor != nil) }
+            if followingFinger == nil { bringIntoView(session.cursor, gently: lastCursor != nil) }
             lastCursor = session.cursor
         }
         showSideLabels()
